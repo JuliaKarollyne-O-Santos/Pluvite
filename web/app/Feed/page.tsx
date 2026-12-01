@@ -3,7 +3,12 @@
 import { useState, useRef, useEffect } from "react";
 // Ajuste este caminho se você já tem um cliente Supabase em outro arquivo do projeto
 import { supabase } from "@/app/lib/banco";
-import { cidadeDaOcorrencia } from "@/app/lib/constantes";
+import {
+  IDADE_MINIMA,
+  MENSAGEM_IDADE_MINIMA,
+  calcularIdade,
+  cidadeDaOcorrencia,
+} from "@/app/lib/constantes";
 import {
   AlertTriangle,
   Wrench,
@@ -454,6 +459,8 @@ export default function FeedPage() {
   // porque é esse id que as foreign keys de ocorrencias/curtidas/comentarios esperam.
   const [usuarioId, setUsuarioId] = useState<string | null>(null);
   const [usuarioNome, setUsuarioNome] = useState("Você");
+  // "AAAA-MM-DD" salvo no perfil: publicar e comentar exigem 18+ (IDADE_MINIMA)
+  const [usuarioNascimento, setUsuarioNascimento] = useState<string | null>(null);
   // true quando há sessão no Auth mas nenhuma linha em "cidadao" para esse auth_id
   const [semCadastro, setSemCadastro] = useState(false);
 
@@ -531,7 +538,7 @@ export default function FeedPage() {
       // PGRST116 ("0 rows") como se a consulta tivesse falhado.
       const { data: cidadaoRow, error: erroCidadao } = await supabase
         .from("cidadao")
-        .select("id, nome_completo")
+        .select("id, nome_completo, data_nascimento")
         .eq("auth_id", usuario.id)
         .maybeSingle();
 
@@ -558,6 +565,7 @@ export default function FeedPage() {
       setSemCadastro(false);
       setUsuarioId(cidadaoRow.id);
       setUsuarioNome(cidadaoRow.nome_completo || "Você");
+      setUsuarioNascimento(cidadaoRow.data_nascimento || null);
     };
     carregarUsuario();
   }, []);
@@ -691,6 +699,24 @@ export default function FeedPage() {
         : `Você precisa estar logada para ${acao}.`,
     );
 
+  // Publicar e comentar: só maiores de 18 com a data salva no perfil. O banco também
+  // barra (migration 20261127120000_idade_minima.sql); aqui é para avisar antes.
+  const exigirMaioridade = (acao: string) => {
+    const idade = calcularIdade(usuarioNascimento);
+    if (idade === null) {
+      const irAoPerfil = window.confirm(
+        `Para ${acao}, informe sua data de nascimento no perfil. ${MENSAGEM_IDADE_MINIMA}\n\nIr para o perfil agora?`,
+      );
+      if (irAoPerfil) window.location.href = "/perfil";
+      return false;
+    }
+    if (idade < IDADE_MINIMA) {
+      alert(MENSAGEM_IDADE_MINIMA);
+      return false;
+    }
+    return true;
+  };
+
   // ───── NOVA PUBLICAÇÃO ─────
   const handleSelecionarImagem = (e: React.ChangeEvent<HTMLInputElement>) => {
     const arquivo = e.target.files?.[0];
@@ -704,6 +730,7 @@ export default function FeedPage() {
       avisarSemCadastro("publicar uma ocorrência");
       return;
     }
+    if (!exigirMaioridade("publicar uma ocorrência")) return;
     // Já sugere a cidade escolhida no filtro, se houver
     setNovaCidade(cidade);
     setModalAberto(true);
@@ -785,7 +812,11 @@ export default function FeedPage() {
         hint: erroInsercao.hint,
         code: erroInsercao.code,
       });
-      alert(`Não foi possível publicar a ocorrência: ${erroInsercao.message}`);
+      alert(
+        erroInsercao.code === "42501"
+          ? MENSAGEM_IDADE_MINIMA
+          : `Não foi possível publicar a ocorrência: ${erroInsercao.message}`,
+      );
       return;
     }
 
@@ -901,6 +932,7 @@ export default function FeedPage() {
 
     const texto = (comentarioAtual[id] || "").trim();
     if (!texto) return;
+    if (!exigirMaioridade("comentar")) return;
 
     setComentarioAtual((prev) => ({ ...prev, [id]: "" }));
 
@@ -927,7 +959,7 @@ export default function FeedPage() {
 
     if (error) {
       console.error(error);
-      alert("Não foi possível enviar o comentário.");
+      alert(error.code === "42501" ? MENSAGEM_IDADE_MINIMA : "Não foi possível enviar o comentário.");
     }
   };
 

@@ -5,6 +5,7 @@ import React, { useState } from "react";
 import Link from "next/link";
 import { ArrowLeft, Eye, EyeOff, Loader2 } from "lucide-react";
 import { useRouter } from "next/navigation";
+import { IDADE_MINIMA, MENSAGEM_IDADE_MINIMA, calcularIdade, nascimentoMaximo } from "@/app/lib/constantes";
 
 export default function CadastroCidadao() {
   const router = useRouter();
@@ -12,6 +13,7 @@ export default function CadastroCidadao() {
   // Estados do Formulário de Cadastro
   const [nome, setNome] = useState("");
   const [email, setEmail] = useState("");
+  const [nascimento, setNascimento] = useState(""); // "AAAA-MM-DD" do input date
   const [senha, setSenha] = useState("");
   const [confirmarSenha, setConfirmarSenha] = useState("");
 
@@ -23,6 +25,17 @@ export default function CadastroCidadao() {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
 
+    // Só maiores de 18 anos (o banco também recusa: migration 20261127120000_idade_minima.sql)
+    const idade = calcularIdade(nascimento);
+    if (idade === null || idade > 120 || new Date(`${nascimento}T00:00:00`) > new Date()) {
+      alert("Informe uma data de nascimento válida.");
+      return;
+    }
+    if (idade < IDADE_MINIMA) {
+      alert(MENSAGEM_IDADE_MINIMA);
+      return;
+    }
+
     if (senha !== confirmarSenha) {
       alert("As senhas não coincidem!");
       return;
@@ -31,16 +44,17 @@ export default function CadastroCidadao() {
     setCarregando(true);
 
     try {
-      // Cria a conta de autenticação enviando o nome nos metadados.
-      // O trigger handle_new_user() no banco já cria a linha em "cidadao" automaticamente.
+      // Cria a conta enviando nome e nascimento nos metadados. O trigger handle_new_user()
+      // cria a linha em "cidadao" com eles e recusa menores de 18.
       const { data, error } = await supabase.auth.signUp({
         email: email.trim(),
         password: senha,
-        options: { data: { nome_completo: nome.trim() } },
+        options: { data: { nome_completo: nome.trim(), data_nascimento: nascimento } },
       });
 
       if (error) {
-        alert("Erro ao criar conta: " + error.message);
+        // O trigger recusou pela idade: o Auth devolve "Database error saving new user"
+        alert("Erro ao criar conta: " + (/database error/i.test(error.message) ? MENSAGEM_IDADE_MINIMA : error.message));
         return;
       }
 
@@ -183,6 +197,26 @@ export default function CadastroCidadao() {
                   onChange={(e) => setEmail(e.target.value)}
                   className="w-full bg-slate-50 text-sm text-black rounded-xl px-4 py-2.75 border border-slate-200 focus:border-blue-900 focus:bg-white outline-none placeholder:text-slate-500 disabled:opacity-60"
                 />
+              </div>
+
+              <div>
+                <label htmlFor="nascimento" className="block text-[12px] font-semibold text-slate-600 mb-1 ml-1">
+                  Data de nascimento
+                </label>
+                <input
+                  id="nascimento"
+                  type="date"
+                  required
+                  disabled={carregando}
+                  max={nascimentoMaximo()}
+                  min="1900-01-01"
+                  value={nascimento}
+                  onChange={(e) => setNascimento(e.target.value)}
+                  className="w-full bg-slate-50 text-sm text-black rounded-xl px-4 py-2.75 border border-slate-200 focus:border-blue-900 focus:bg-white outline-none disabled:opacity-60"
+                />
+                <p className="text-[11px] text-slate-500 mt-1 ml-1">
+                  Cadastro permitido apenas para maiores de {IDADE_MINIMA} anos.
+                </p>
               </div>
 
               <div className="relative flex items-center">

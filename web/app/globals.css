@@ -155,3 +155,150 @@ html.modo-painel {
     opacity: 0;
   }
 }
+/* --- Modo escuro (Perfil → Configurações → Aparência) ---
+   A classe "escuro" vai no <html> (script no layout.tsx, antes da página aparecer, e
+   lib/tema.ts quando o cidadão troca). Em vez de repetir dark: em ~1.100 classes, trocamos a
+   PALETA: no Tailwind 4 cada cor é uma variável, então inverter a escala slate faz textos
+   escuros virarem claros e fundos claros virarem escuros em todas as páginas.
+   As cores da marca (#091c4b, #0f35a0...) e as fotos/mapas continuam iguais. */
+html.escuro {
+  color-scheme: dark;
+  --color-fundo: #0c1018;
+
+  --color-slate-50: #111722;
+  --color-slate-100: #1a2230;
+  --color-slate-200: #263042;
+  --color-slate-300: #354159;
+  --color-slate-400: #5f6b81;
+  --color-slate-500: #8792a5;
+  --color-slate-600: #a6afbf;
+  --color-slate-700: #c4cbd7;
+  --color-slate-800: #dde2ea;
+  --color-slate-900: #eef1f5;
+  --color-slate-950: #f7f9fb;
+
+  --color-gray-50: #111722;
+  --color-gray-100: #1a2230;
+  --color-gray-200: #263042;
+  --color-gray-300: #354159;
+  --color-gray-500: #8792a5;
+  --color-gray-600: #a6afbf;
+  --color-gray-700: #c4cbd7;
+  --color-gray-800: #dde2ea;
+  --color-gray-900: #eef1f5;
+  --color-zinc-100: #1a2230;
+  --color-zinc-200: #263042;
+
+  /* Tons claros de status viram tons escuros; textos fortes de status ficam mais claros */
+  --color-red-50: #2a1416;
+  --color-red-100: #3a1a1c;
+  --color-red-200: #5c2a2d;
+  --color-red-600: #f07070;
+  --color-red-700: #f59a9a;
+  --color-red-800: #f8b4b4;
+  --color-amber-50: #2a210e;
+  --color-amber-100: #33270f;
+  --color-amber-200: #5a4318;
+  --color-amber-600: #f0b45c;
+  --color-amber-700: #f3c47a;
+  --color-amber-800: #f6d49c;
+  --color-emerald-50: #0f261a;
+  --color-emerald-100: #12301f;
+  --color-emerald-200: #1f4d33;
+  --color-emerald-600: #4cc38a;
+  --color-emerald-700: #7fd9a8;
+  --color-emerald-800: #a3e6c1;
+  --color-green-50: #0f261a;
+  --color-green-100: #12301f;
+  --color-green-700: #7fd9a8;
+  --color-blue-50: #131e3a;
+  --color-blue-100: #17254a;
+  --color-blue-200: #22366a;
+  --color-blue-600: #6f9cff;
+  --color-blue-700: #8db0ff;
+  --color-blue-800: #aec7ff;
+  --color-indigo-50: #171c3d;
+  --color-indigo-100: #1c2350;
+  --color-indigo-600: #95a0ff;
+  --color-sky-50: #0f2333;
+  --color-sky-100: #12304a;
+  --color-orange-50: #2b1a0e;
+  --color-orange-100: #3a2210;
+}
+
+html.escuro body {
+  background-color: var(--color-fundo);
+  color: var(--color-slate-800);
+}
+
+/* Branco puro vira superfície de card; preto puro vira texto claro (text-white em botões
+   coloridos continua branco) */
+html.escuro .bg-white,
+html.escuro .bg-white\/80,
+html.escuro .bg-white\/90,
+html.escuro .bg-white\/95 {
+  background-color: #141a25;
+}
+html.escuro .hover\:bg-white:hover {
+  background-color: #1a2230;
+}
+html.escuro .text-black {
+  color: #e7ebf1;
+}
+html.escuro .border-white {
+  border-color: #263042;
+}
+html.escuro input::placeholder,
+html.escuro textarea::placeholder {
+  color: #6f7a8d;
+}
+
+/* Controles nativos (calendário, setas do select, barra de rolagem, lista do select) escuros */
+html.escuro {
+  color-scheme: dark;
+}
+
+/* Variantes de bg-white (foco, hover, grupo): o campo não pode clarear ao ser clicado */
+html.escuro .focus\:bg-white:focus,
+html.escuro .group:hover .group-hover\:bg-white {
+  background-color: #141a25;
+}
+
+/* Campos sem cor de fundo definida (select/textarea/input soltos) */
+html.escuro input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="color"]):not([class*="bg-"]),
+html.escuro textarea:not([class*="bg-"]),
+html.escuro select:not([class*="bg-"]) {
+  background-color: #141a25;
+  color: var(--color-slate-800);
+}
+html.escuro option {
+  background-color: #141a25;
+  color: var(--color-slate-800);
+}
+
+/* Texto preto fixo dentro de campos continua legível no fundo escuro */
+html.escuro input.text-black,
+html.escuro textarea.text-black,
+html.escuro select.text-black {
+  color: #e7ebf1;
+}
+
+/* Preenchimento automático do Chrome (e-mail/senha salvos) pinta o campo de branco/azul-claro */
+html.escuro input:-webkit-autofill,
+html.escuro input:-webkit-autofill:hover,
+html.escuro input:-webkit-autofill:focus,
+html.escuro textarea:-webkit-autofill,
+html.escuro select:-webkit-autofill {
+  -webkit-text-fill-color: #e7ebf1;
+  -webkit-box-shadow: 0 0 0 1000px #141a25 inset;
+  caret-color: #e7ebf1;
+  transition: background-color 9999s ease-out;
+}
+
+/* Etiquetas azul-claras fixas da página inicial */
+html.escuro .bg-\[\#eff5ff\] {
+  background-color: var(--color-blue-50);
+}
+html.escuro .border-\[\#ccddff\] {
+  border-color: var(--color-blue-200);
+}

@@ -5,6 +5,7 @@ import NavbarWrapper from "./components/NavbarWrapper";
 import AlertaPopup from "./components/AlertaPopup";
 import "./globals.css";
 import Navbar from "./components/navbar";
+import { SCRIPT_TEMA } from "./lib/tema";
 
 const geistSans = Geist({
   variable: "--font-geist-sans",
@@ -39,7 +40,12 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="pt-br">
+    // suppressHydrationWarning: o SCRIPT_TEMA pode pôr a classe "escuro" antes do React hidratar
+    <html lang="pt-br" suppressHydrationWarning>
+      <head>
+        {/* Tema escuro antes da primeira pintura (Perfil → Configurações → Aparência) */}
+        <script dangerouslySetInnerHTML={{ __html: SCRIPT_TEMA }} />
+      </head>
       <body className="overflow-x-hidden ">
         <div className="mb-[var(--altura-navbar)] z-[9999]">
           <NavbarWrapper />

@@ -182,3 +182,27 @@ export const PRIORIDADE_POR_TIPO_PADRAO: Record<TipoOcorrencia, Prioridade> = {
   "Buraco na via": "Atenção Crítica",
   Outros: "Zona Segura",
 };
+// IDADE MÍNIMA: só maiores de 18 anos publicam e comentam (Feed tem foto, endereço e
+// comentários). O banco também barra: supabase/migrations/20261127120000_idade_minima.sql.
+export const IDADE_MINIMA = 18;
+
+/** Idade completa a partir de "AAAA-MM-DD" (null se vazio/inválido). O T00:00 evita o fuso mudar o dia. */
+export function calcularIdade(dataNascimento: string | null | undefined): number | null {
+  if (!dataNascimento) return null;
+  const nasc = new Date(`${dataNascimento.slice(0, 10)}T00:00:00`);
+  if (isNaN(nasc.getTime())) return null;
+  const hoje = new Date();
+  let idade = hoje.getFullYear() - nasc.getFullYear();
+  const mes = hoje.getMonth() - nasc.getMonth();
+  if (mes < 0 || (mes === 0 && hoje.getDate() < nasc.getDate())) idade--;
+  return idade >= 0 ? idade : null;
+}
+
+/** Data de nascimento mais recente aceita, em "AAAA-MM-DD" (hoje menos 18 anos) — vai no max do input date. */
+export function nascimentoMaximo(): string {
+  const d = new Date();
+  d.setFullYear(d.getFullYear() - IDADE_MINIMA);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+}
+
+export const MENSAGEM_IDADE_MINIMA = `O Pluvite é permitido apenas para maiores de ${IDADE_MINIMA} anos.`;

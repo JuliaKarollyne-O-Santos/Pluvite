@@ -3,6 +3,7 @@
 import React, { useState, useEffect, useRef, useMemo } from "react";
 import { useRouter } from "next/navigation";
 import { supabase } from "@/app/lib/banco";
+import { IDADE_MINIMA, MENSAGEM_IDADE_MINIMA, calcularIdade, nascimentoMaximo } from "@/app/lib/constantes";
 import {
   User,
   Accessibility,
@@ -48,7 +49,13 @@ import {
   ShieldCheck,
   Lock,
   ImagePlus,
+  Monitor,
+  Moon,
+  Sun,
+  Settings,
+  FileText,
 } from "lucide-react";
+import { definirPreferenciaTema, lerPreferenciaTema, type PreferenciaTema } from "@/app/lib/tema";
 
 /* ═══════════════════════════════════════════════════════════════════════
    CONSTANTES
@@ -109,8 +116,9 @@ const CIDADES = [
 
 const PUBLICACOES_POR_PAGINA = 15;
 
-// Abaixo desta idade a conta fica no modo restrito (sem foto/capa próprias,
-// sem comentários e sem compartilhamento, com responsável legal obrigatório)
+// Contas ANTIGAS com data de menor de 16 salva (de antes da idade mínima de 18) ficam no
+// modo restrito (sem foto/capa próprias, sem comentários e sem compartilhamento). Contas
+// novas não chegam aqui: cadastro, perfil e banco só aceitam 18+ (IDADE_MINIMA).
 const IDADE_MINIMA_SEM_RESTRICAO = 16;
 
 const TIPOS_SANGUINEOS = ["A+", "A-", "B+", "B-", "AB+", "AB-", "O+", "O-"];
@@ -118,7 +126,7 @@ const TIPOS_SANGUINEOS = ["A+", "A-", "B+", "B-", "AB+", "AB-", "O+", "O-"];
 // Imagens padrão — não contam como "foto de perfil própria"
 const AVATARES_PADRAO = ["/perfil.png", "/PluviteIcon.jpg"];
 
-type Secao = "dados" | "emergencia" | "notificacoes" | "seguranca" | "publicacoes";
+type Secao = "dados" | "emergencia" | "notificacoes" | "seguranca" | "publicacoes" | "configuracoes";
 type Bloco = "pessoais" | "endereco" | "pcd" | "medico" | "contatoEmergencia" | null;
 type Aviso = { tipo: "sucesso" | "erro"; texto: string } | null;
 
@@ -242,17 +250,7 @@ function formatarCep(valor: string) {
   return numeros.length > 5 ? `${numeros.slice(0, 5)}-${numeros.slice(5)}` : numeros;
 }
 
-// data_nascimento vem como "AAAA-MM-DD"; o T00:00 evita o fuso deslocar o dia
-function calcularIdade(dataNascimento: string) {
-  if (!dataNascimento) return null;
-  const nasc = new Date(`${dataNascimento.slice(0, 10)}T00:00:00`);
-  if (isNaN(nasc.getTime())) return null;
-  const hoje = new Date();
-  let idade = hoje.getFullYear() - nasc.getFullYear();
-  const mes = hoje.getMonth() - nasc.getMonth();
-  if (mes < 0 || (mes === 0 && hoje.getDate() < nasc.getDate())) idade--;
-  return idade >= 0 ? idade : null;
-}
+// calcularIdade("AAAA-MM-DD") agora vem de @/app/lib/constantes (usado também no cadastro e no Feed)
 
 function formatarNascimento(dataNascimento: string) {
   if (!dataNascimento) return "";
@@ -323,6 +321,9 @@ export default function PerfilCidadao() {
   // não o que está sendo digitado no formulário
   const [nascimentoSalvo, setNascimentoSalvo] = useState("");
   const [saindo, setSaindo] = useState(false);
+  // Tema do site (fica no navegador; lib/tema.ts). Lido depois de montar para não divergir do SSR.
+  const [preferenciaTema, setPreferenciaTema] = useState<PreferenciaTema>("claro");
+  useEffect(() => setPreferenciaTema(lerPreferenciaTema()), []);
   const [editandoBloco, setEditandoBloco] = useState<Bloco>(null);
   const [perfilBackup, setPerfilBackup] = useState<Perfil | null>(null);
   const [secaoAtiva, setSecaoAtiva] = useState<Secao>("dados");
@@ -857,11 +858,10 @@ export default function PerfilCidadao() {
         mostrarAviso("erro", "Data de nascimento inválida.");
         return;
       }
-      if (novaIdade < IDADE_MINIMA_SEM_RESTRICAO && !contaRestrita) {
-        const confirmar = window.confirm(
-          `Com essa data você tem ${novaIdade} anos. Contas de menores de ${IDADE_MINIMA_SEM_RESTRICAO} anos ficam no modo restrito e a data de nascimento não poderá mais ser alterada por aqui. Confirmar?`,
-        );
-        if (!confirmar) return;
+      // Só maiores de 18 (o banco também recusa: migration 20261127120000_idade_minima.sql)
+      if (novaIdade < IDADE_MINIMA) {
+        mostrarAviso("erro", MENSAGEM_IDADE_MINIMA);
+        return;
       }
     }
 
@@ -1022,6 +1022,17 @@ export default function PerfilCidadao() {
     const texto = (comentarioAtualPub[id] || "").trim();
     if (!texto) return;
 
+    // Comentar exige 18+ com a data SALVA (o banco também barra: migration 20261127120000)
+    if (idadeConfirmada === null || idadeConfirmada < IDADE_MINIMA) {
+      mostrarAviso(
+        "erro",
+        idadeConfirmada === null
+          ? `Salve sua data de nascimento em "Informações pessoais" para comentar. ${MENSAGEM_IDADE_MINIMA}`
+          : MENSAGEM_IDADE_MINIMA,
+      );
+      return;
+    }
+
     setComentarioAtualPub((prev) => ({ ...prev, [id]: "" }));
 
     // Atualização otimista — mostra o comentário antes da resposta do banco
@@ -1052,7 +1063,7 @@ export default function PerfilCidadao() {
 
     if (error) {
       console.error(error);
-      mostrarAviso("erro", "Não foi possível enviar o comentário.");
+      mostrarAviso("erro", error.code === "42501" ? MENSAGEM_IDADE_MINIMA : "Não foi possível enviar o comentário.");
     }
   };
 
@@ -1224,6 +1235,7 @@ export default function PerfilCidadao() {
     { id: "emergencia", label: "Dados de Emergência", icon: <HeartPulse size={16} />, alerta: emergenciaIncompleta },
     { id: "notificacoes", label: "Notificações", icon: <Bell size={16} /> },
     { id: "seguranca", label: "Segurança", icon: <Shield size={16} /> },
+    { id: "configuracoes", label: "Configurações", icon: <Settings size={16} /> },
   ];
 
   /* ═══════════════════════════════════════════════════════════════════
@@ -1647,7 +1659,8 @@ export default function PerfilCidadao() {
                           <input
                             type="date"
                             name="data_nascimento"
-                            max={new Date().toISOString().slice(0, 10)}
+                            max={nascimentoMaximo()}
+                            min="1900-01-01"
                             value={perfil.data_nascimento}
                             onChange={handleChange}
                             className={CLASSE_INPUT}
@@ -2554,6 +2567,74 @@ export default function PerfilCidadao() {
                     </p>
                   </div>
                 )}
+              </div>
+            )}
+
+            {/* ─────────── CONFIGURAÇÕES ─────────── */}
+            {secaoAtiva === "configuracoes" && (
+              <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
+                {/* APARÊNCIA */}
+                <div className="bg-white rounded-lg border border-slate-200 p-5">
+                  <h3 className="text-sm font-semibold text-slate-800">Aparência</h3>
+                  <p className="text-xs text-slate-500 mt-0.5 mb-4">
+                    Escolha o tema do site. &quot;Sistema&quot; acompanha o modo escuro do seu aparelho.
+                  </p>
+                  <div role="radiogroup" aria-label="Tema" className="grid grid-cols-3 gap-2">
+                    {(
+                      [
+                        { id: "claro", label: "Claro", Icone: Sun },
+                        { id: "escuro", label: "Escuro", Icone: Moon },
+                        { id: "sistema", label: "Sistema", Icone: Monitor },
+                      ] as const
+                    ).map(({ id, label, Icone }) => {
+                      const ativo = preferenciaTema === id;
+                      return (
+                        <button
+                          key={id}
+                          type="button"
+                          role="radio"
+                          aria-checked={ativo}
+                          onClick={() => {
+                            setPreferenciaTema(id);
+                            definirPreferenciaTema(id);
+                          }}
+                          className={`flex flex-col items-center gap-1.5 rounded-lg border px-3 py-3 text-xs font-semibold transition-colors cursor-pointer ${
+                            ativo
+                              ? "border-[#0f35a0] bg-blue-50 text-blue-700"
+                              : "border-slate-200 text-slate-600 hover:bg-slate-50"
+                          }`}
+                        >
+                          <Icone size={18} />
+                          {label}
+                        </button>
+                      );
+                    })}
+                  </div>
+                  <p className="text-[11px] text-slate-500 mt-3">
+                    A escolha vale para este navegador. No app, ajuste em Perfil › Configurações.
+                  </p>
+                </div>
+
+                {/* INFORMAÇÕES */}
+                <div className="bg-white rounded-lg border border-slate-200 p-5">
+                  <h3 className="text-sm font-semibold text-slate-800 mb-3">Ajuda e informações</h3>
+                  <div className="divide-y divide-slate-100">
+                    {[
+                      { href: "/privacidade", label: "Política de privacidade" },
+                      { href: "/termos", label: "Termos de uso" },
+                    ].map(({ href, label }) => (
+                      <a
+                        key={href}
+                        href={href}
+                        className="flex items-center gap-3 py-3 first:pt-0 last:pb-0 text-xs font-semibold text-slate-700 hover:text-[#0f35a0]"
+                      >
+                        <FileText size={15} className="text-slate-500" />
+                        <span className="flex-1">{label}</span>
+                        <ChevronRight size={15} className="text-slate-400" />
+                      </a>
+                    ))}
+                  </div>
+                </div>
               </div>
             )}
           </div>

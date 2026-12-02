@@ -10,6 +10,8 @@ import { StyleSheet, Text, TouchableOpacity, View } from "react-native";
 import { AlertTriangle, ChevronRight } from "lucide-react-native";
 
 import { alertaAindaVale, type Alerta } from "../services/alertas";
+import { useEstilos, useTema } from "../context/TemaContext";
+import { ESPACO, RAIO, TIPO, type Paleta } from "../lib/tema";
 
 interface Props {
   alerta: Alerta | null;
@@ -17,6 +19,8 @@ interface Props {
 }
 
 export default function AlertaDestaqueCard({ alerta, aoTocar }: Props) {
+  const { cores } = useTema();
+  const styles = useEstilos(criarEstilos);
   // Some sozinho quando o alerta perde a validade (6h)
   if (!alerta || !alertaAindaVale(alerta)) return null;
 
@@ -44,41 +48,28 @@ export default function AlertaDestaqueCard({ alerta, aoTocar }: Props) {
         </Text>
       </View>
 
-      <ChevronRight size={18} color="#94a3b8" />
+      <ChevronRight size={18} color={cores.textoTerciario} />
     </TouchableOpacity>
   );
 }
 
-const styles = StyleSheet.create({
-  card: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 12,
-    backgroundColor: "#fff",
-    borderRadius: 14,
-    borderLeftWidth: 5,
-    paddingVertical: 14,
-    paddingHorizontal: 14,
-    marginBottom: 14,
-    elevation: 3,
-    shadowColor: "#000",
-    shadowOpacity: 0.08,
-    shadowRadius: 8,
-    shadowOffset: { width: 0, height: 3 },
-  },
-  selo: {
-    width: 38,
-    height: 38,
-    borderRadius: 19,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  textos: { flex: 1 },
-  prioridade: {
-    fontSize: 10,
-    fontWeight: "800",
-    letterSpacing: 0.6,
-  },
-  titulo: { fontSize: 15, fontWeight: "700", color: "#0f172a", marginTop: 1 },
-  descricao: { fontSize: 12, color: "#64748b", marginTop: 2, lineHeight: 17 },
-});
+const criarEstilos = (c: Paleta) =>
+  StyleSheet.create({
+    card: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: ESPACO.md,
+      backgroundColor: c.superficie,
+      borderRadius: RAIO.lg,
+      borderWidth: 1,
+      borderColor: c.borda,
+      borderLeftWidth: 4,
+      padding: ESPACO.md + 2,
+      marginBottom: ESPACO.md,
+    },
+    selo: { width: 36, height: 36, borderRadius: RAIO.md, alignItems: "center", justifyContent: "center" },
+    textos: { flex: 1 },
+    prioridade: { ...TIPO.rotulo, fontWeight: "600" },
+    titulo: { ...TIPO.corpoForte, color: c.texto, marginTop: 1 },
+    descricao: { ...TIPO.legenda, color: c.textoSecundario, marginTop: 2 },
+  });

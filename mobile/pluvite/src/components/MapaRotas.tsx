@@ -6,10 +6,11 @@
  * partida/chegada e as ocorrências do Feed — os fatores do tempo de viagem ficam no cálculo.
  */
 
-import React, { useEffect, useRef, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import { StyleSheet, View } from "react-native";
 import { WebView, type WebViewMessageEvent } from "react-native-webview";
 
+import { SITE_PLUVITE } from "../lib/configuracao";
 import type { Coordenada } from "../lib/geo";
 
 export interface OcorrenciaMapa {
@@ -18,6 +19,10 @@ export interface OcorrenciaMapa {
   efeito: "bloqueio" | "restricao";
   posicao: Coordenada | null;
   trechos: Coordenada[][];
+  /** Rua ou endereço da ocorrência */
+  local: string;
+  /** Quem confirmou e quando foi publicada (descreverConfirmacao) */
+  detalhe: string;
 }
 
 export interface EstadoMapa {
@@ -32,28 +37,39 @@ export interface EstadoMapa {
   seguir: boolean;
 }
 
-const HTML_MAPA = `<!DOCTYPE html>
+// Mapas do OpenStreetMap (os mesmos do site). A CARTO passou a exigir chave e devolvia a imagem
+// "API KEY REQUIRED". No tema escuro, os tiles do OSM são invertidos por CSS.
+const montarHtmlMapa = (escuro: boolean) => `<!DOCTYPE html>
 <html><head>
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no" />
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 <style>
-  html, body, #mapa { margin: 0; padding: 0; height: 100%; width: 100%; background: #e2e8f0; }
+  html, body, #mapa { margin: 0; padding: 0; height: 100%; width: 100%; background: ${escuro ? "#0c1018" : "#e2e8f0"}; }
   .ponto { width: 18px; height: 18px; border-radius: 50%; border: 3px solid #fff; box-shadow: 0 1px 4px rgba(0,0,0,.4); }
   .voce { width: 18px; height: 18px; border-radius: 50%; background: #2a68e2; border: 3px solid #fff; box-shadow: 0 0 0 6px rgba(42,104,226,.25); }
+  ${escuro ? ".leaflet-tile-pane { filter: invert(1) hue-rotate(180deg) brightness(0.9) contrast(0.9); }" : ""}
   .oc { width: 22px; height: 22px; border-radius: 50%; color: #fff; font: bold 13px sans-serif; display: flex; align-items: center; justify-content: center; border: 2px solid #fff; box-shadow: 0 1px 4px rgba(0,0,0,.4); }
 </style>
 </head><body><div id="mapa"></div>
 <script>
   var mapa = L.map('mapa', { zoomControl: false, attributionControl: true }).setView([-23.0257, -45.5554], 13);
-  // Tiles CARTO (dados OSM): o servidor do OSM recusa pedidos sem Referer, como os da WebView
-  L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png', {
-    maxZoom: 19, subdomains: 'abcd', attribution: '© OpenStreetMap © CARTO'
+  // O servidor do OSM recusa pedidos sem Referer: a WebView carrega a página com baseUrl do site
+  // (ver source={{ html, baseUrl }}), que vira o Referer dos pedidos de tiles
+  L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+    maxZoom: 19, attribution: '© OpenStreetMap'
   }).addTo(mapa);
   var camadas = L.layerGroup().addTo(mapa);
   var marcadorVoce = null;
   var ultimaRota = '';
   var ultimoCentro = '';
+
+  // Texto vindo do Feed (digitado por cidadãos) entra como texto, nunca como HTML
+  function texto(valor) {
+    var div = document.createElement('div');
+    div.textContent = valor == null ? '' : String(valor);
+    return div.innerHTML;
+  }
 
   function icone(classe, cor) {
     return L.divIcon({ className: '', html: '<div class="' + classe + '" style="background:' + cor + '"></div>', iconSize: [18, 18], iconAnchor: [9, 9] });
@@ -71,7 +87,7 @@ const HTML_MAPA = `<!DOCTYPE html>
         });
         if (oc.posicao) {
           L.marker(oc.posicao, { icon: L.divIcon({ className: '', html: '<div class="oc" style="background:' + cor + '">!</div>', iconSize: [22, 22], iconAnchor: [11, 11] }) })
-            .bindPopup('<b>' + oc.tipo + '</b><br/>' + (oc.efeito === 'bloqueio' ? 'Via bloqueada' : 'Trânsito restrito'))
+            .bindPopup('<b>' + texto(oc.tipo) + '</b>' + (oc.local ? ' — ' + texto(oc.local) : '') + '<br/>' + (oc.efeito === 'bloqueio' ? 'Via bloqueada' : 'Trânsito restrito') + '<br/><small style="color:#64748b">' + texto(oc.detalhe || '') + '</small>')
             .addTo(camadas);
         }
       });
@@ -112,13 +128,19 @@ const HTML_MAPA = `<!DOCTYPE html>
 export default function MapaRotas({
   estado,
   aoTocarMapa,
+  escuro = false,
 }: {
   estado: EstadoMapa;
   aoTocarMapa?: (coordenada: Coordenada) => void;
+  escuro?: boolean;
 }) {
   // P = object: com o padrão (undefined) os tipos da lib viram never no TS 5.9
   const webviewRef = useRef<WebView<object>>(null);
   const [pronto, setPronto] = useState(false);
+  const html = useMemo(() => montarHtmlMapa(escuro), [escuro]);
+
+  // Trocar o tema recarrega a página do mapa: espera o novo "pronto" antes de reenviar o estado
+  useEffect(() => setPronto(false), [escuro]);
 
   // ENVIA O ESTADO AO MAPA SEMPRE QUE MUDA
   useEffect(() => {
@@ -143,9 +165,10 @@ export default function MapaRotas({
   return (
     <View style={styles.container}>
       <WebView<object>
+        key={escuro ? "escuro" : "claro"}
         ref={webviewRef}
         originWhitelist={["*"]}
-        source={{ html: HTML_MAPA }}
+        source={{ html, baseUrl: `${SITE_PLUVITE}/` }}
         onMessage={handleMensagem}
         javaScriptEnabled
         domStorageEnabled
@@ -157,6 +180,6 @@ export default function MapaRotas({
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, overflow: "hidden", backgroundColor: "#e2e8f0" },
+  container: { flex: 1, overflow: "hidden" },
   webview: { flex: 1, backgroundColor: "transparent" },
 });

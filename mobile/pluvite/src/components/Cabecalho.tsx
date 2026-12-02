@@ -1,6 +1,6 @@
 /**
  * Cabeçalho das telas principais — mesmo visual da navbar2 do site:
- * faixa marinho (#091c4b) com logo PLUVITE, botão de ajuda do WhatsApp e avatar do perfil.
+ * faixa azul-marinho (cor da marca, igual nos dois temas) com logo, ajuda do WhatsApp e avatar.
  */
 
 import React, { useEffect, useState } from "react";
@@ -10,7 +10,8 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import BotaoAjudaWhatsApp from "./BotaoAjudaWhatsApp";
 import { supabase } from "../pages/lib/supabase";
-import { COR } from "../lib/tema";
+import { useEstilos, useTema } from "../context/TemaContext";
+import { RAIO, type Paleta } from "../lib/tema";
 
 interface DadosAvatar {
   nome: string;
@@ -63,15 +64,17 @@ export default function Cabecalho() {
   const insets = useSafeAreaInsets();
   const navigation = useNavigation();
   const avatar = useAvatar();
+  const { cores } = useTema();
+  const styles = useEstilos(criarEstilos);
 
   return (
     <View style={[styles.barra, { paddingTop: insets.top }]}>
-      <StatusBar barStyle="light-content" backgroundColor={COR.marinho} />
+      <StatusBar barStyle="light-content" backgroundColor={cores.marca} />
       <View style={styles.conteudo}>
         {/* LOGOTIPO */}
         <View style={styles.logoLinha}>
           <Image source={require("../assets/PluviteIcon.jpg")} style={styles.logo} />
-          <Text style={styles.marca}>PLUVITE</Text>
+          <Text style={styles.marca}>Pluvite</Text>
         </View>
 
         {/* AÇÕES */}
@@ -96,38 +99,34 @@ export default function Cabecalho() {
   );
 }
 
-const styles = StyleSheet.create({
+const criarEstilos = (c: Paleta) =>
+  StyleSheet.create({
   barra: {
-    backgroundColor: COR.marinho,
-    shadowColor: "#000",
-    shadowOpacity: 0.15,
-    shadowRadius: 10,
-    shadowOffset: { width: 0, height: 2 },
-    elevation: 6,
+    backgroundColor: c.marca,
     zIndex: 10,
   },
   conteudo: {
-    height: 60,
+    height: 56,
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
     paddingHorizontal: 16,
   },
   logoLinha: { flexDirection: "row", alignItems: "center", gap: 10 },
-  logo: { width: 38, height: 38, borderRadius: 12 },
-  marca: { color: "#ffffff", fontSize: 19, fontWeight: "700", letterSpacing: -0.3 },
-  acoes: { flexDirection: "row", alignItems: "center", gap: 10 },
+  logo: { width: 30, height: 30, borderRadius: RAIO.md },
+  marca: { color: c.sobreMarca, fontSize: 18, fontWeight: "600", letterSpacing: -0.2 },
+  acoes: { flexDirection: "row", alignItems: "center", gap: 12 },
   avatar: {
-    width: 34,
-    height: 34,
-    borderRadius: 17,
-    backgroundColor: "rgba(255,255,255,0.15)",
-    borderWidth: 2,
-    borderColor: "rgba(255,255,255,0.4)",
+    width: 32,
+    height: 32,
+    borderRadius: 16,
+    backgroundColor: "rgba(255,255,255,0.14)",
+    borderWidth: 1,
+    borderColor: "rgba(255,255,255,0.28)",
     alignItems: "center",
     justifyContent: "center",
     overflow: "hidden",
   },
   avatarImagem: { width: "100%", height: "100%" },
-  avatarInicial: { color: "#ffffff", fontWeight: "800", fontSize: 14 },
+  avatarInicial: { color: c.sobreMarca, fontWeight: "600", fontSize: 13 },
 });

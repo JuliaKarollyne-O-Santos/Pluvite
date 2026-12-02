@@ -9,22 +9,42 @@ import {
   BotoesSociais,
   CampoAutenticacao,
   LayoutAutenticacao,
-  estilosAutenticacao,
+  useEstilosAutenticacao,
 } from "../../components/LayoutAutenticacao";
 import { entrarComProvedor, type ProvedorSocial } from "../../services/auth";
+import { IDADE_MINIMA, MENSAGEM_IDADE_MINIMA } from "../../lib/constantes";
+import {
+  dataBrParaIso,
+  formatarDataDigitada,
+  validarNascimento,
+  validarNome,
+} from "../../lib/validacao";
 
 type Props = NativeStackScreenProps<RootStackParamList, "Cadastro">;
 
 export default function Cadastro({ navigation }: Props) {
   const [nome, setNome] = useState("");
   const [email, setEmail] = useState("");
+  const [nascimento, setNascimento] = useState(""); // "DD/MM/AAAA"
   const [senha, setSenha] = useState("");
   const [confirmarSenha, setConfirmarSenha] = useState("");
   const [carregando, setCarregando] = useState(false);
+  const estilosAutenticacao = useEstilosAutenticacao();
 
   const handleCadastro = async () => {
-    if (!nome.trim() || !email.trim() || !senha || !confirmarSenha) {
+    if (!nome.trim() || !email.trim() || !nascimento || !senha || !confirmarSenha) {
       Alert.alert("Cadastro", "Por favor, preencha todos os campos.");
+      return;
+    }
+    const erroNome = validarNome(nome, true);
+    if (erroNome) {
+      Alert.alert("Cadastro", erroNome);
+      return;
+    }
+    // Só maiores de 18 anos (o banco também recusa o cadastro de menores)
+    const erroNascimento = validarNascimento(nascimento, true);
+    if (erroNascimento) {
+      Alert.alert("Cadastro", erroNascimento);
       return;
     }
     if (senha.length < 6) {
@@ -38,17 +58,20 @@ export default function Cadastro({ navigation }: Props) {
 
     setCarregando(true);
     try {
-      // O nome vai nos metadados: o trigger handle_new_user() cria a linha em "cidadao"
-      // (migration 20260924120000_cidadao_automatico.sql), igual ao cadastro do site.
+      // Nome e nascimento vão nos metadados: o trigger handle_new_user() cria a linha em
+      // "cidadao" com eles e recusa menores de 18 (migration 20261127120000_idade_minima.sql).
+      const dataNascimento = dataBrParaIso(nascimento);
       const { data, error } = await supabase.auth.signUp({
         email: email.trim(),
         password: senha,
-        options: { data: { nome_completo: nome.trim() } },
+        options: { data: { nome_completo: nome.trim(), data_nascimento: dataNascimento } },
       });
 
       if (error) {
         console.error("Erro ao criar conta:", error);
-        Alert.alert("Cadastro", "Erro ao criar conta: " + error.message);
+        // O trigger recusou pela idade: o Auth devolve "Database error saving new user"
+        const mensagem = /database error/i.test(error.message) ? MENSAGEM_IDADE_MINIMA : error.message;
+        Alert.alert("Cadastro", "Erro ao criar conta: " + mensagem);
         return;
       }
 
@@ -67,7 +90,12 @@ export default function Cadastro({ navigation }: Props) {
         const { error: erroPerfil } = await supabase
           .from("cidadao")
           .upsert(
-            { auth_id: data.user.id, nome_completo: nome.trim(), email: email.trim() },
+            {
+              auth_id: data.user.id,
+              nome_completo: nome.trim(),
+              email: email.trim(),
+              data_nascimento: dataNascimento,
+            },
             { onConflict: "auth_id" },
           );
         if (erroPerfil) console.error("Erro ao garantir a linha do cidadão:", erroPerfil);
@@ -100,8 +128,9 @@ export default function Cadastro({ navigation }: Props) {
 
   return (
     <LayoutAutenticacao
+      aoVoltar={() => navigation.navigate("Inicio")}
       titulo="Crie sua conta"
-      subtitulo="Cadastre-se para receber alertas e reportar ocorrências"
+      subtitulo="Leva menos de um minuto. Usamos seus dados só para alertas e segurança."
     >
       <CampoAutenticacao
         placeholder="Nome completo"
@@ -111,14 +140,26 @@ export default function Cadastro({ navigation }: Props) {
         editable={!carregando}
       />
       <CampoAutenticacao
-        placeholder="E-mail institucional ou pessoal"
+        placeholder="E-mail"
+        autoComplete="email"
         keyboardType="email-address"
         value={email}
         onChangeText={setEmail}
         editable={!carregando}
       />
       <CampoAutenticacao
-        placeholder="Criar uma senha"
+        placeholder="Data de nascimento (DD/MM/AAAA)"
+        keyboardType="number-pad"
+        maxLength={10}
+        value={nascimento}
+        onChangeText={(t) => setNascimento(formatarDataDigitada(t))}
+        editable={!carregando}
+      />
+      <Text style={estilosAutenticacao.aviso}>
+        Cadastro permitido apenas para maiores de {IDADE_MINIMA} anos.
+      </Text>
+      <CampoAutenticacao
+        placeholder="Senha (mínimo 6 caracteres)"
         senha
         value={senha}
         onChangeText={setSenha}
@@ -133,7 +174,7 @@ export default function Cadastro({ navigation }: Props) {
         onSubmitEditing={handleCadastro}
       />
 
-      <BotaoPrincipal texto="Cadastrar" carregando={carregando} onPress={handleCadastro} />
+      <BotaoPrincipal texto="Criar conta" carregando={carregando} onPress={handleCadastro} />
 
       <BotoesSociais aoEscolher={handleSocialCadastro} desabilitado={carregando} />
 

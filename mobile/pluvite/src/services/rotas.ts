@@ -120,3 +120,33 @@ export async function buscarOcorrenciasDaCidade(cidade: string) {
     "Não foi possível carregar as ocorrências do Feed.",
   );
 }
+
+// ───── TEXTOS DAS OCORRÊNCIAS (iguais aos do site: web/app/lib/rotas/navegacao.ts) ─────
+
+/** "Alagamento — Avenida Independência" */
+export const descreverOcorrencia = (ocorrencia: ResumoOcorrencia) =>
+  `${ocorrencia.tipo} — ${ocorrencia.rua ?? ocorrencia.endereco}`;
+
+// Quem confirmou a informação, pelo status do Feed. Status desconhecido conta como relato não
+// verificado: nunca apresentar como informação oficial.
+const CONFIRMACAO_POR_STATUS: Record<string, string> = {
+  aguardando: "Relato de cidadão, ainda não verificado pela prefeitura",
+  visualizado: "Relato visto pela prefeitura",
+  "em andamento": "Em atendimento pela prefeitura",
+};
+
+const tempoDesde = (iso: string) => {
+  const minutos = Math.floor((Date.now() - new Date(iso).getTime()) / 60000);
+  if (!Number.isFinite(minutos) || minutos < 1) return "agora";
+  if (minutos < 60) return `há ${minutos} min`;
+  const horas = Math.floor(minutos / 60);
+  if (horas < 24) return `há ${horas} h`;
+  const dias = Math.floor(horas / 24);
+  return `há ${dias} ${dias === 1 ? "dia" : "dias"}`;
+};
+
+/** "Relato de cidadão, ainda não verificado pela prefeitura · publicada há 1 h" */
+export const descreverConfirmacao = ({ status, criadoEm }: Pick<ResumoOcorrencia, "status" | "criadoEm">) => {
+  const chave = normalizar(status ?? "").replace(/_/g, " ");
+  return `${CONFIRMACAO_POR_STATUS[chave] ?? CONFIRMACAO_POR_STATUS.aguardando} · publicada ${tempoDesde(criadoEm)}`;
+};

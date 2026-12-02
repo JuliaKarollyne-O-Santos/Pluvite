@@ -1,5 +1,5 @@
 import React, { useState } from "react";
-import { Alert, Text, TouchableOpacity, View } from "react-native";
+import { Alert, Text, TouchableOpacity } from "react-native";
 import { NativeStackScreenProps } from "@react-navigation/native-stack";
 
 import { supabase } from "../lib/supabase";
@@ -9,10 +9,9 @@ import {
   BotoesSociais,
   CampoAutenticacao,
   LayoutAutenticacao,
-  estilosAutenticacao,
+  useEstilosAutenticacao,
 } from "../../components/LayoutAutenticacao";
 import { entrarComProvedor, type ProvedorSocial } from "../../services/auth";
-import { COR } from "../../lib/tema";
 
 type Props = NativeStackScreenProps<RootStackParamList, "Login">;
 
@@ -20,6 +19,7 @@ export default function Login({ navigation }: Props) {
   const [email, setEmail] = useState("");
   const [senha, setSenha] = useState("");
   const [carregando, setCarregando] = useState(false);
+  const estilosAutenticacao = useEstilosAutenticacao();
 
   // LOGIN COM E-MAIL E SENHA
   const handleLogin = async () => {
@@ -86,18 +86,21 @@ export default function Login({ navigation }: Props) {
 
   return (
     <LayoutAutenticacao
-      titulo="Bem-vindo de volta!"
-      subtitulo="Insira suas credenciais para acessar a plataforma"
+      aoVoltar={() => navigation.navigate("Inicio")}
+      titulo="Entrar"
+      subtitulo="Acesse sua conta para receber alertas e reportar ocorrências."
     >
       <CampoAutenticacao
-        placeholder="E-mail institucional ou pessoal"
+        placeholder="E-mail"
+        autoComplete="email"
         keyboardType="email-address"
         value={email}
         onChangeText={setEmail}
         editable={!carregando}
       />
       <CampoAutenticacao
-        placeholder="Sua senha"
+        placeholder="Senha"
+        autoComplete="password"
         senha
         value={senha}
         onChangeText={setSenha}
@@ -105,11 +108,9 @@ export default function Login({ navigation }: Props) {
         onSubmitEditing={handleLogin}
       />
 
-      <View style={{ alignItems: "flex-start", marginBottom: 12, marginTop: -2 }}>
-        <TouchableOpacity onPress={handleEsqueciSenha} disabled={carregando}>
-          <Text style={{ fontSize: 12.5, color: COR.azul, fontWeight: "600" }}>Esqueci minha senha</Text>
-        </TouchableOpacity>
-      </View>
+      <TouchableOpacity style={estilosAutenticacao.linkDireita} onPress={handleEsqueciSenha} disabled={carregando}>
+        <Text style={[estilosAutenticacao.link, { fontSize: 13 }]}>Esqueci minha senha</Text>
+      </TouchableOpacity>
 
       <BotaoPrincipal texto="Entrar" carregando={carregando} onPress={handleLogin} />
 

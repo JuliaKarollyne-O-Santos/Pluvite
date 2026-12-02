@@ -20,6 +20,8 @@ import { AlertTriangle, Activity, MapPin, Navigation, X } from "lucide-react-nat
 import type { Alerta } from "../services/alertas";
 import { WHATSAPP_ALERTAS } from "../lib/configuracao";
 import { IconeWhatsApp } from "./BotaoAjudaWhatsApp";
+import { useEstilos, useTema } from "../context/TemaContext";
+import { ESPACO, RAIO, SOMBRA_FLUTUANTE, TIPO, type Paleta } from "../lib/tema";
 
 const NUMERO_WHATSAPP = WHATSAPP_ALERTAS.replace(/\D/g, "");
 const LINK_WHATSAPP = NUMERO_WHATSAPP
@@ -53,18 +55,21 @@ function Linha({
   valor: string;
   cor?: string;
 }) {
+  const { cores } = useTema();
+  const styles = useEstilos(criarEstilos);
   return (
     <View style={styles.linha}>
-      <Icone size={16} color="#94a3b8" style={styles.linhaIcone} />
+      <Icone size={16} color={cores.textoTerciario} style={styles.linhaIcone} />
       <Text style={styles.linhaTexto}>
         <Text style={styles.linhaRotulo}>{rotulo}: </Text>
-        <Text style={cor ? { color: cor, fontWeight: "700" } : undefined}>{valor}</Text>
+        <Text style={cor ? { color: cor, fontWeight: "600" } : undefined}>{valor}</Text>
       </Text>
     </View>
   );
 }
 
 export default function AlertaEmergenciaModal({ alerta, aoFechar }: Props) {
+  const styles = useEstilos(criarEstilos);
   if (!alerta) return null;
 
   return (
@@ -79,10 +84,12 @@ export default function AlertaEmergenciaModal({ alerta, aoFechar }: Props) {
         <View style={styles.caixa}>
           {/* Faixa de severidade */}
           <View style={[styles.cabecalho, { backgroundColor: alerta.cor }]}>
-            <Text style={styles.cabecalhoIcone}>{alerta.icone}</Text>
+            <View style={styles.cabecalhoIcone}>
+              <AlertTriangle size={20} color="#ffffff" />
+            </View>
             <View style={styles.cabecalhoTextos}>
               <Text style={styles.severidade}>{alerta.rotulo_severidade}</Text>
-              <Text style={styles.tipo}>{alerta.tipo.toUpperCase()}</Text>
+              <Text style={styles.tipo}>{alerta.tipo}</Text>
             </View>
             <TouchableOpacity
               onPress={aoFechar}
@@ -99,14 +106,14 @@ export default function AlertaEmergenciaModal({ alerta, aoFechar }: Props) {
             <Linha Icone={Navigation} rotulo="Endereço/Região" valor={alerta.endereco} />
             <Linha
               Icone={AlertTriangle}
-              rotulo="Nível de Prioridade"
+              rotulo="Prioridade"
               valor={alerta.prioridade}
               cor={alerta.cor}
             />
-            <Linha Icone={Activity} rotulo="Status Atual" valor={alerta.statusatual} />
+            <Linha Icone={Activity} rotulo="Status" valor={alerta.statusatual} />
 
             <View style={styles.blocoDescricao}>
-              <Text style={styles.descricaoTitulo}>DESCRIÇÃO DO OCORRIDO</Text>
+              <Text style={styles.descricaoTitulo}>Descrição</Text>
               <Text style={styles.descricaoTexto}>{alerta.descricao}</Text>
             </View>
 
@@ -154,87 +161,68 @@ export default function AlertaEmergenciaModal({ alerta, aoFechar }: Props) {
   );
 }
 
-const styles = StyleSheet.create({
-  botaoWhatsApp: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
-    gap: 8,
-    marginTop: 12,
-    paddingVertical: 11,
-    borderRadius: 12,
-    backgroundColor: "#0fa84a",
-  },
-  botaoWhatsAppTexto: { color: "#ffffff", fontSize: 13.5, fontWeight: "700" },
-  fundo: {
-    flex: 1,
-    backgroundColor: "rgba(0,0,0,0.6)",
-    justifyContent: "center",
-    alignItems: "center",
-    padding: 20,
-  },
-  caixa: {
-    width: "100%",
-    maxWidth: 420,
-    maxHeight: "85%",
-    backgroundColor: "#fff",
-    borderRadius: 18,
-    overflow: "hidden",
-    elevation: 12,
-    shadowColor: "#000",
-    shadowOpacity: 0.3,
-    shadowRadius: 20,
-    shadowOffset: { width: 0, height: 8 },
-  },
-  cabecalho: {
-    flexDirection: "row",
-    alignItems: "flex-start",
-    gap: 10,
-    paddingHorizontal: 18,
-    paddingVertical: 16,
-  },
-  cabecalhoIcone: { fontSize: 24, lineHeight: 28 },
-  cabecalhoTextos: { flex: 1 },
-  severidade: {
-    color: "rgba(255,255,255,0.9)",
-    fontSize: 10,
-    fontWeight: "700",
-    letterSpacing: 0.8,
-    textTransform: "uppercase",
-  },
-  tipo: { color: "#fff", fontSize: 19, fontWeight: "900", marginTop: 2 },
-  corpo: { flexGrow: 0 },
-  corpoConteudo: { paddingHorizontal: 18, paddingVertical: 16, gap: 12 },
-  linha: { flexDirection: "row", alignItems: "flex-start", gap: 8 },
-  linhaIcone: { marginTop: 2 },
-  linhaTexto: { flex: 1, fontSize: 14, color: "#475569", lineHeight: 20 },
-  linhaRotulo: { fontWeight: "700", color: "#0f172a" },
-  blocoDescricao: {
-    backgroundColor: "#f8fafc",
-    borderRadius: 12,
-    padding: 12,
-    marginTop: 4,
-  },
-  descricaoTitulo: {
-    fontSize: 10,
-    fontWeight: "700",
-    letterSpacing: 0.8,
-    color: "#64748b",
-    marginBottom: 6,
-  },
-  descricaoTexto: { fontSize: 14, color: "#334155", lineHeight: 21 },
-  rodapeAviso: { fontSize: 12, fontStyle: "italic", color: "#64748b" },
-  rodape: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    gap: 12,
-    borderTopWidth: 1,
-    borderTopColor: "#f1f5f9",
-    paddingHorizontal: 18,
-    paddingVertical: 12,
-  },
-  rodapeOrigem: { flex: 1, fontSize: 11, color: "#94a3b8" },
-  botao: { paddingHorizontal: 18, paddingVertical: 10, borderRadius: 10 },
-  botaoTexto: { color: "#fff", fontWeight: "700", fontSize: 14 },
-});
+const criarEstilos = (c: Paleta) =>
+  StyleSheet.create({
+    botaoWhatsApp: {
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "center",
+      gap: ESPACO.sm,
+      marginTop: ESPACO.xs,
+      height: 44,
+      borderRadius: RAIO.md,
+      backgroundColor: c.whatsapp,
+    },
+    botaoWhatsAppTexto: { color: "#ffffff", fontSize: 14, fontWeight: "600" },
+    fundo: { flex: 1, backgroundColor: c.veu, justifyContent: "center", alignItems: "center", padding: ESPACO.lg },
+    caixa: {
+      width: "100%",
+      maxWidth: 420,
+      maxHeight: "85%",
+      backgroundColor: c.superficie,
+      borderRadius: RAIO.lg,
+      overflow: "hidden",
+      ...SOMBRA_FLUTUANTE,
+    },
+    cabecalho: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: ESPACO.md,
+      paddingHorizontal: ESPACO.lg,
+      paddingVertical: ESPACO.lg,
+    },
+    cabecalhoIcone: {
+      width: 36,
+      height: 36,
+      borderRadius: RAIO.md,
+      backgroundColor: "rgba(255,255,255,0.18)",
+      alignItems: "center",
+      justifyContent: "center",
+    },
+    cabecalhoTextos: { flex: 1 },
+    severidade: { color: "rgba(255,255,255,0.85)", fontSize: 12, fontWeight: "500" },
+    tipo: { color: "#ffffff", fontSize: 18, fontWeight: "700", marginTop: 1 },
+    corpo: { flexGrow: 0 },
+    corpoConteudo: { paddingHorizontal: ESPACO.lg, paddingVertical: ESPACO.lg, gap: ESPACO.md },
+    linha: { flexDirection: "row", alignItems: "flex-start", gap: ESPACO.sm },
+    linhaIcone: { marginTop: 2 },
+    linhaTexto: { flex: 1, ...TIPO.legenda, fontSize: 14, lineHeight: 20, color: c.textoSecundario },
+    linhaRotulo: { fontWeight: "600", color: c.texto },
+    blocoDescricao: { backgroundColor: c.superficieAlt, borderRadius: RAIO.md, padding: ESPACO.md },
+    descricaoTitulo: { ...TIPO.rotulo, color: c.textoTerciario, marginBottom: ESPACO.xs },
+    descricaoTexto: { ...TIPO.corpo, fontSize: 14, color: c.texto },
+    rodapeAviso: { ...TIPO.legenda, fontSize: 12, color: c.textoSecundario },
+    rodape: {
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "space-between",
+      gap: ESPACO.md,
+      borderTopWidth: 1,
+      borderTopColor: c.borda,
+      paddingHorizontal: ESPACO.lg,
+      paddingVertical: ESPACO.md,
+    },
+    rodapeOrigem: { flex: 1, fontSize: 12, color: c.textoTerciario },
+    botao: { paddingHorizontal: ESPACO.lg, height: 40, justifyContent: "center", borderRadius: RAIO.md },
+    botaoTexto: { color: "#ffffff", fontWeight: "600", fontSize: 14 },
+  });

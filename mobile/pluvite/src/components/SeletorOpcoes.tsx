@@ -1,6 +1,6 @@
 /**
  * Menu suspenso do app — equivalente ao MenuSuspenso do Feed web: gatilho com o valor atual e
- * uma lista marinho com busca (sem acento) num modal. Use para cidade, tipo, rua etc.
+ * uma folha inferior (bottom sheet) com busca sem acento. Use para cidade, tipo, rua etc.
  */
 
 import React, { useMemo, useState } from "react";
@@ -17,7 +17,10 @@ import {
 import { Check, ChevronDown, Search, X } from "lucide-react-native";
 
 import { normalizar } from "../lib/constantes";
-import { COR } from "../lib/tema";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+
+import { useEstilos, useTema } from "../context/TemaContext";
+import { ESPACO, RAIO, TIPO, type Paleta } from "../lib/tema";
 
 export interface OpcaoSeletor {
   valor: string;
@@ -51,6 +54,9 @@ export default function SeletorOpcoes({
 }) {
   const [aberto, setAberto] = useState(false);
   const [busca, setBusca] = useState("");
+  const { cores } = useTema();
+  const styles = useEstilos(criarEstilos);
+  const insets = useSafeAreaInsets();
 
   const selecionada = opcoes.find((opcao) => opcao.valor === valor);
 
@@ -77,32 +83,33 @@ export default function SeletorOpcoes({
       >
         {icone}
         <Text
-          style={[styles.gatilhoTexto, !selecionada && { color: COR.textoApagado }]}
+          style={[styles.gatilhoTexto, !selecionada && { color: cores.textoTerciario }]}
           numberOfLines={1}
         >
           {selecionada?.rotulo ?? placeholder}
         </Text>
-        <ChevronDown size={16} color={COR.textoApagado} />
+        <ChevronDown size={18} color={cores.textoTerciario} />
       </TouchableOpacity>
 
       {/* LISTA */}
-      <Modal visible={aberto} transparent animationType="fade" onRequestClose={fechar}>
+      <Modal visible={aberto} transparent animationType="slide" onRequestClose={fechar}>
         <Pressable style={styles.overlay} onPress={fechar}>
-          <Pressable style={styles.caixa} onPress={() => {}}>
+          <Pressable style={[styles.caixa, { paddingBottom: insets.bottom + ESPACO.sm }]} onPress={() => {}}>
+            <View style={styles.alca} />
             <View style={styles.cabecalho}>
               <Text style={styles.titulo}>{titulo}</Text>
               <TouchableOpacity onPress={fechar} accessibilityLabel="Fechar" style={{ padding: 4 }}>
-                <X size={18} color="#ffffff" />
+                <X size={20} color={cores.textoSecundario} />
               </TouchableOpacity>
             </View>
 
             {comBusca && (
               <View style={styles.busca}>
-                <Search size={15} color="#c7d2fe" />
+                <Search size={16} color={cores.textoTerciario} />
                 <TextInput
                   style={styles.buscaInput}
-                  placeholder="Buscar..."
-                  placeholderTextColor="#a5b4fc"
+                  placeholder="Buscar"
+                  placeholderTextColor={cores.textoTerciario}
                   value={busca}
                   onChangeText={setBusca}
                   autoCorrect={false}
@@ -126,10 +133,10 @@ export default function SeletorOpcoes({
                       fechar();
                     }}
                   >
-                    <Text style={styles.itemTexto} numberOfLines={2}>
+                    <Text style={[styles.itemTexto, ativo && styles.itemTextoAtivo]} numberOfLines={2}>
                       {item.rotulo}
                     </Text>
-                    {ativo && <Check size={16} color="#ffffff" />}
+                    {ativo && <Check size={18} color={cores.link} />}
                   </TouchableOpacity>
                 );
               }}
@@ -141,63 +148,69 @@ export default function SeletorOpcoes({
   );
 }
 
-const styles = StyleSheet.create({
-  gatilho: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 8,
-    backgroundColor: "#ffffff",
-    borderWidth: 1,
-    borderColor: COR.borda,
-    borderRadius: 16,
-    paddingHorizontal: 14,
-    paddingVertical: 12,
-  },
-  gatilhoTexto: { flex: 1, fontSize: 14, color: COR.textoForte, fontWeight: "500" },
-  overlay: {
-    flex: 1,
-    backgroundColor: "rgba(15,23,42,0.45)",
-    justifyContent: "center",
-    padding: 20,
-  },
-  caixa: {
-    backgroundColor: COR.primaria,
-    borderRadius: 16,
-    borderWidth: 1,
-    borderColor: "#3d5cc9",
-    maxHeight: "80%",
-    overflow: "hidden",
-  },
-  cabecalho: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    paddingHorizontal: 16,
-    paddingTop: 14,
-    paddingBottom: 10,
-  },
-  titulo: { color: "#ffffff", fontSize: 15, fontWeight: "800" },
-  busca: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 8,
-    marginHorizontal: 12,
-    marginBottom: 8,
-    paddingHorizontal: 12,
-    borderRadius: 12,
-    backgroundColor: "rgba(255,255,255,0.12)",
-  },
-  buscaInput: { flex: 1, color: "#ffffff", fontSize: 14, paddingVertical: 9 },
-  item: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    paddingHorizontal: 16,
-    paddingVertical: 12,
-    borderTopWidth: 1,
-    borderTopColor: "rgba(255,255,255,0.08)",
-  },
-  itemAtivo: { backgroundColor: "rgba(255,255,255,0.15)" },
-  itemTexto: { flex: 1, color: "#ffffff", fontSize: 14, fontWeight: "500" },
-  vazio: { color: "#c7d2fe", textAlign: "center", padding: 20, fontSize: 13 },
-});
+const criarEstilos = (c: Paleta) =>
+  StyleSheet.create({
+    gatilho: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: ESPACO.sm,
+      height: 46,
+      backgroundColor: c.superficie,
+      borderWidth: 1,
+      borderColor: c.bordaForte,
+      borderRadius: RAIO.md,
+      paddingHorizontal: ESPACO.md,
+    },
+    gatilhoTexto: { flex: 1, fontSize: 15, color: c.texto },
+    overlay: { flex: 1, backgroundColor: c.veu, justifyContent: "flex-end" },
+    caixa: {
+      backgroundColor: c.superficie,
+      borderTopLeftRadius: RAIO.lg + 4,
+      borderTopRightRadius: RAIO.lg + 4,
+      maxHeight: "80%",
+      overflow: "hidden",
+    },
+    alca: {
+      alignSelf: "center",
+      width: 36,
+      height: 4,
+      borderRadius: 2,
+      backgroundColor: c.bordaForte,
+      marginTop: ESPACO.sm,
+    },
+    cabecalho: {
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "space-between",
+      paddingHorizontal: ESPACO.lg,
+      paddingTop: ESPACO.md,
+      paddingBottom: ESPACO.sm,
+    },
+    titulo: { ...TIPO.titulo, color: c.texto },
+    busca: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: ESPACO.sm,
+      marginHorizontal: ESPACO.lg,
+      marginBottom: ESPACO.sm,
+      paddingHorizontal: ESPACO.md,
+      height: 42,
+      borderRadius: RAIO.md,
+      backgroundColor: c.superficieAlt,
+    },
+    buscaInput: { flex: 1, color: c.texto, fontSize: 15, paddingVertical: 0 },
+    item: {
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "space-between",
+      paddingHorizontal: ESPACO.lg,
+      minHeight: 48,
+      paddingVertical: ESPACO.sm,
+      borderTopWidth: StyleSheet.hairlineWidth,
+      borderTopColor: c.borda,
+    },
+    itemAtivo: { backgroundColor: c.primariaSuave },
+    itemTexto: { flex: 1, color: c.texto, fontSize: 15 },
+    itemTextoAtivo: { color: c.link, fontWeight: "600" },
+    vazio: { color: c.textoTerciario, textAlign: "center", padding: ESPACO.xl, ...TIPO.legenda },
+  });

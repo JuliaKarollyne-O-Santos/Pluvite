@@ -124,7 +124,7 @@ detours.
 - Location: `latitude/longitude` → edges within `raio` (`area` = every road, `via` = only the street
   of the address, or the nearest one); no coordinates → the street named in `endereco` (whole street;
   abbreviations like "Av." expanded, text without the road type accepted), always as a **restriction**
-  (`FATOR_RUA_SEM_PONTO` = 4, estimativa), never a block — without the point there is no way to know
+  (`FATOR_RUA_SEM_PONTO` = 12 plus a fixed `PENALIDADE_RUA_SEM_PONTO` of +15 min / +10 km per edge, estimativa — a factor alone barely weighs when the route only crosses a short piece of the street), never a block — without the point there is no way to know
   which stretch is blocked; nothing → ignored. The `efeito` returned is the one applied to routing.
 - `EFEITO_OCORRENCIA` per type: `bloqueio` (+1 h / +50 km on the search weight — finite, so a route
   still exists when origin/destination are inside the area) or `restricao` (weight × `fator`).

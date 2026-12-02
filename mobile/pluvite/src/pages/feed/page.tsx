@@ -48,10 +48,15 @@ import {
   X,
 } from "lucide-react-native";
 
+import { useNavigation } from "@react-navigation/native";
+
 import Cabecalho from "../../components/Cabecalho";
 import SeletorOpcoes, { paraOpcoes } from "../../components/SeletorOpcoes";
 import {
+  IDADE_MINIMA,
+  MENSAGEM_IDADE_MINIMA,
   MUNICIPIOS,
+  calcularIdade,
   normalizar,
   TIPOS_OCORRENCIA,
   type StatusOcorrencia,
@@ -59,7 +64,8 @@ import {
 } from "../../lib/constantes";
 import { formatarDistancia, type Coordenada } from "../../lib/geo";
 import { obterPosicaoAtual } from "../../lib/localizacao";
-import { COR, SOMBRA, STATUS_ESTILO } from "../../lib/tema";
+import { useEstilos, useTema } from "../../context/TemaContext";
+import { ESPACO, ICONE_STATUS, RAIO, TIPO, type Paleta } from "../../lib/tema";
 import { supabase } from "../lib/supabase";
 
 // LINHAS DO SUPABASE
@@ -136,6 +142,9 @@ const tempoRelativo = (dataIso: string) => {
 };
 
 export default function Feed() {
+  const navigation = useNavigation();
+  const { cores } = useTema();
+  const styles = useEstilos(criarEstilos);
   const [ocorrencias, setOcorrencias] = useState<Ocorrencia[]>([]);
   const [carregandoFeed, setCarregandoFeed] = useState(true);
   const [atualizando, setAtualizando] = useState(false);
@@ -302,6 +311,42 @@ export default function Feed() {
     return false;
   };
 
+  // Publicar e comentar: só maiores de 18 (o banco também barra — migration 20261127120000).
+  // Lê a data na hora, porque ela pode ter acabado de ser salva no Perfil.
+  const exigirMaioridade = async (acao: string) => {
+    if (!exigirCadastro(acao)) return false;
+    const { data, error } = await supabase
+      .from("cidadao")
+      .select("data_nascimento")
+      .eq("id", usuarioId)
+      .maybeSingle();
+    if (error) {
+      console.error("Erro ao conferir a idade:", error);
+      Alert.alert("Feed", "Não foi possível conferir seu perfil. Tente novamente.");
+      return false;
+    }
+    const idade = calcularIdade(data?.data_nascimento);
+    if (idade === null) {
+      Alert.alert(
+        "Data de nascimento",
+        `Para ${acao}, informe sua data de nascimento no perfil. O Pluvite é permitido apenas para maiores de ${IDADE_MINIMA} anos.`,
+        [
+          { text: "Agora não", style: "cancel" },
+          { text: "Ir para o perfil", onPress: () => navigation.navigate("Perfil" as never) },
+        ],
+      );
+      return false;
+    }
+    if (idade < IDADE_MINIMA) {
+      Alert.alert("Feed", MENSAGEM_IDADE_MINIMA);
+      return false;
+    }
+    return true;
+  };
+
+  // O banco recusou pela regra de idade (RLS → código 42501)
+  const erroDeIdade = (erro: { code?: string } | null) => erro?.code === "42501";
+
   // ───── CURTIR ─────
   const handleCurtir = async (id: string) => {
     if (!exigirCadastro("curtir")) return;
@@ -346,9 +391,9 @@ export default function Feed() {
 
   // ───── COMENTAR ─────
   const handleEnviarComentario = async (id: string, texto: string) => {
-    if (!exigirCadastro("comentar")) return false;
     const limpo = texto.trim();
     if (!limpo) return false;
+    if (!(await exigirMaioridade("comentar"))) return false;
 
     setOcorrencias((prev) =>
       prev.map((oc) =>
@@ -366,7 +411,7 @@ export default function Feed() {
       .insert({ ocorrencia_id: id, autor_id: usuarioId, texto: limpo });
     if (error) {
       console.error("Erro ao comentar:", error);
-      Alert.alert("Comentários", "Não foi possível enviar o comentário.");
+      Alert.alert("Comentários", erroDeIdade(error) ? MENSAGEM_IDADE_MINIMA : "Não foi possível enviar o comentário.");
       void carregarFeed();
       return false;
     }
@@ -376,129 +421,114 @@ export default function Feed() {
   const ocorrenciaComentarios = ocorrencias.find((o) => o.id === comentariosDe) ?? null;
 
   // ───── CABEÇALHO DA LISTA ─────
+  const abrirPublicacao = async () => {
+    if (await exigirMaioridade("publicar uma ocorrência")) setPublicacaoAberta(true);
+  };
+
   const cabecalhoLista = (
     <View>
-      {/* BANNER */}
-      <View style={styles.banner}>
-        <View style={styles.bannerCirculo} />
-        <Text style={styles.bannerTitulo}>Feed de Ocorrências</Text>
-        <Text style={styles.bannerTexto}>
-          Acompanhe e reporte problemas urbanos em tempo real na sua região.
-        </Text>
-        <View style={styles.bannerNumeros}>
-          <View style={styles.bannerNumero}>
-            <Text style={styles.bannerValor}>{estatisticas.total}</Text>
-            <Text style={styles.bannerRotulo}>Relatos</Text>
-          </View>
-          <View style={styles.bannerNumero}>
-            <Text style={styles.bannerValor}>{estatisticas.concluidas}</Text>
-            <Text style={styles.bannerRotulo}>Resolvidos</Text>
-          </View>
-          <View style={styles.bannerNumero}>
-            <Text style={styles.bannerValor}>{estatisticas.cidadaosAtivos}</Text>
-            <Text style={styles.bannerRotulo}>Cidadãos</Text>
-          </View>
+      {/* TÍTULO + AÇÃO PRINCIPAL */}
+      <View style={styles.tituloLinha}>
+        <View style={{ flex: 1 }}>
+          <Text style={styles.titulo}>Ocorrências</Text>
+          <Text style={styles.subtitulo}>Problemas relatados pelos cidadãos do Vale.</Text>
         </View>
-        <TouchableOpacity
-          style={styles.botaoPublicar}
-          onPress={() => exigirCadastro("publicar uma ocorrência") && setPublicacaoAberta(true)}
-        >
-          <Plus size={18} color={COR.primaria} />
-          <Text style={styles.botaoPublicarTexto}>Publicar Ocorrência</Text>
+        <TouchableOpacity style={styles.botaoPublicar} onPress={abrirPublicacao} accessibilityRole="button">
+          <Plus size={18} color={cores.sobrePrimaria} />
+          <Text style={styles.botaoPublicarTexto}>Relatar</Text>
         </TouchableOpacity>
       </View>
 
-      {/* CARDS DE STATUS */}
-      <View style={styles.statusLinha}>
+      {/* RESUMO */}
+      <View style={styles.resumo}>
         {[
-          { rotulo: "Aguardando", valor: contagem.aguardando, cor: "#dc2626", bg: "#fef2f2", Icone: AlertTriangle },
-          { rotulo: "Em Andamento", valor: contagem.andamento, cor: "#d97706", bg: "#fffbeb", Icone: Wrench },
-          { rotulo: "Visualizados", valor: contagem.visualizado, cor: "#059669", bg: "#ecfdf5", Icone: Eye },
-        ].map(({ rotulo, valor, cor, bg, Icone }) => (
-          <View key={rotulo} style={[styles.statusCard, SOMBRA]}>
-            <View style={[styles.statusIcone, { backgroundColor: bg }]}>
-              <Icone size={17} color={cor} />
+          { rotulo: "Relatos", valor: estatisticas.total, cor: null },
+          { rotulo: "Aguardando", valor: contagem.aguardando, cor: cores.status.Aguardando.texto },
+          { rotulo: "Em andamento", valor: contagem.andamento, cor: cores.status["Em Andamento"].texto },
+          { rotulo: "Resolvidos", valor: estatisticas.concluidas, cor: cores.status.Visualizado.texto },
+        ].map(({ rotulo, valor, cor }, indice) => (
+          <View key={rotulo} style={[styles.resumoItem, indice > 0 && styles.resumoDivisor]}>
+            <View style={styles.resumoRotuloLinha}>
+              {cor && <View style={[styles.ponto, { backgroundColor: cor }]} />}
+              <Text style={styles.resumoValor}>{valor}</Text>
             </View>
-            <Text style={styles.statusValor}>{valor}</Text>
-            <Text style={[styles.statusRotulo, { color: cor }]}>{rotulo}</Text>
+            <Text style={styles.resumoRotulo} numberOfLines={2}>
+              {rotulo}
+            </Text>
           </View>
         ))}
       </View>
 
       {/* FILTROS */}
-      <View style={[styles.card, SOMBRA]}>
-        <View style={styles.busca}>
-          <Search size={16} color={COR.textoApagado} />
-          <TextInput
-            style={styles.buscaInput}
-            placeholder="Buscar por bairro, rua ou descrição..."
-            placeholderTextColor={COR.textoApagado}
-            value={busca}
-            onChangeText={setBusca}
-          />
-          {busca !== "" && (
-            <TouchableOpacity onPress={() => setBusca("")} accessibilityLabel="Limpar busca">
-              <X size={15} color={COR.textoApagado} />
-            </TouchableOpacity>
-          )}
-        </View>
-
-        <View style={styles.rotuloLinha}>
-          <MapPin size={13} color={COR.textoApagado} />
-          <Text style={styles.rotulo}>Cidade</Text>
-        </View>
-        <SeletorOpcoes
-          titulo="Filtrar por cidade"
-          opcoes={[{ valor: "", rotulo: "Todas as cidades" }, ...paraOpcoes(MUNICIPIOS)]}
-          valor={cidade}
-          aoSelecionar={setCidade}
+      <View style={styles.busca}>
+        <Search size={18} color={cores.textoTerciario} />
+        <TextInput
+          style={styles.buscaInput}
+          placeholder="Buscar por bairro, rua ou descrição"
+          placeholderTextColor={cores.textoTerciario}
+          value={busca}
+          onChangeText={setBusca}
         />
-
-        <View style={[styles.rotuloLinha, { marginTop: 12 }]}>
-          <Filter size={13} color={COR.textoApagado} />
-          <Text style={styles.rotulo}>Categoria</Text>
-        </View>
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
-          {CATEGORIAS.map((cat) => {
-            const ativo = categoriaAtiva === cat;
-            return (
-              <TouchableOpacity
-                key={cat}
-                style={[styles.chip, ativo && styles.chipAtivo]}
-                onPress={() => setCategoriaAtiva(cat)}
-              >
-                <Text style={[styles.chipTexto, ativo && { color: "#ffffff" }]}>{cat}</Text>
-              </TouchableOpacity>
-            );
-          })}
-        </ScrollView>
+        {busca !== "" && (
+          <TouchableOpacity onPress={() => setBusca("")} accessibilityLabel="Limpar busca">
+            <X size={16} color={cores.textoTerciario} />
+          </TouchableOpacity>
+        )}
       </View>
+      <SeletorOpcoes
+        titulo="Filtrar por cidade"
+        opcoes={[{ valor: "", rotulo: "Todas as cidades" }, ...paraOpcoes(MUNICIPIOS)]}
+        valor={cidade}
+        aoSelecionar={setCidade}
+        icone={<MapPin size={16} color={cores.textoTerciario} />}
+      />
+      <ScrollView
+        horizontal
+        showsHorizontalScrollIndicator={false}
+        style={styles.chips}
+        contentContainerStyle={{ gap: ESPACO.sm }}
+      >
+        {CATEGORIAS.map((cat) => {
+          const ativo = categoriaAtiva === cat;
+          return (
+            <TouchableOpacity
+              key={cat}
+              style={[styles.chip, ativo && styles.chipAtivo]}
+              onPress={() => setCategoriaAtiva(cat)}
+              accessibilityState={{ selected: ativo }}
+            >
+              <Text style={[styles.chipTexto, ativo && styles.chipTextoAtivo]}>{cat}</Text>
+            </TouchableOpacity>
+          );
+        })}
+      </ScrollView>
 
       {/* BAIRROS COM MAIS RELATOS */}
       {bairrosRanking.length > 0 && (
-        <View style={[styles.card, SOMBRA]}>
-          <View style={styles.cardTituloLinha}>
-            <View style={styles.iconeTile}>
-              <TrendingUp size={15} color={COR.primaria} />
-            </View>
-            <Text style={styles.cardTitulo}>Bairros com mais relatos</Text>
+        <>
+          <View style={styles.secaoLinha}>
+            <TrendingUp size={16} color={cores.textoSecundario} />
+            <Text style={styles.secaoTitulo}>Bairros com mais relatos</Text>
           </View>
-          {bairrosRanking.map(([bairro, total]) => (
-            <View key={bairro} style={styles.bairroLinha}>
-              <Text style={styles.bairroNome}>{bairro}</Text>
-              <View style={styles.bairroBadge}>
-                <Text style={styles.bairroBadgeTexto}>
+          <View style={styles.cardLista}>
+            {bairrosRanking.map(([bairro, total], indice) => (
+              <View key={bairro} style={[styles.bairroLinha, indice > 0 && styles.divisor]}>
+                <Text style={styles.bairroPosicao}>{indice + 1}</Text>
+                <Text style={styles.bairroNome} numberOfLines={1}>
+                  {bairro}
+                </Text>
+                <Text style={styles.bairroTotal}>
                   {total} {total === 1 ? "relato" : "relatos"}
                 </Text>
               </View>
-            </View>
-          ))}
-        </View>
+            ))}
+          </View>
+        </>
       )}
 
-      <Text style={styles.secaoTitulo}>
+      <Text style={[styles.secaoTitulo, { marginBottom: ESPACO.sm }]}>
         {filtradas.length === ocorrencias.length
-          ? "Ocorrências recentes"
+          ? "Mais recentes"
           : `${filtradas.length} de ${ocorrencias.length} ocorrências`}
       </Text>
     </View>
@@ -510,8 +540,8 @@ export default function Feed() {
 
       {carregandoFeed ? (
         <View style={styles.carregando}>
-          <ActivityIndicator size="large" color={COR.azul} />
-          <Text style={styles.carregandoTexto}>Carregando ocorrências...</Text>
+          <ActivityIndicator size="large" color={cores.primaria} />
+          <Text style={styles.carregandoTexto}>Carregando ocorrências</Text>
         </View>
       ) : (
         <FlatList
@@ -519,11 +549,18 @@ export default function Feed() {
           keyExtractor={(item) => item.id}
           contentContainerStyle={styles.lista}
           ListHeaderComponent={cabecalhoLista}
-          refreshControl={<RefreshControl refreshing={atualizando} onRefresh={handleAtualizar} />}
+          refreshControl={
+            <RefreshControl
+              refreshing={atualizando}
+              onRefresh={handleAtualizar}
+              colors={[cores.primaria]}
+              progressBackgroundColor={cores.superficie}
+            />
+          }
           keyboardShouldPersistTaps="handled"
           ListEmptyComponent={
-            <View style={[styles.vazio, SOMBRA]}>
-              <Users size={28} color={COR.textoApagado} />
+            <View style={styles.vazio}>
+              <Users size={28} color={cores.textoTerciario} />
               <Text style={styles.vazioTitulo}>Nenhuma ocorrência encontrada</Text>
               <Text style={styles.vazioTexto}>Ajuste os filtros ou publique o primeiro relato.</Text>
             </View>
@@ -574,11 +611,13 @@ function CartaoOcorrencia({
   aoComentar: () => void;
   aoCompartilhar: () => void;
 }) {
-  const estilo = STATUS_ESTILO[oc.status] ?? STATUS_ESTILO.Aguardando;
-  const IconeStatus = estilo.icone;
+  const { cores } = useTema();
+  const styles = useEstilos(criarEstilos);
+  const estilo = cores.status[oc.status] ?? cores.status.Aguardando;
+  const IconeStatus = ICONE_STATUS[oc.status] ?? ICONE_STATUS.Aguardando;
 
   return (
-    <View style={[styles.post, SOMBRA]}>
+    <View style={styles.post}>
       {/* AUTOR */}
       <View style={styles.postCabecalho}>
         <View style={styles.avatar}>
@@ -591,9 +630,9 @@ function CartaoOcorrencia({
         <View style={{ flex: 1 }}>
           <Text style={styles.postAutor}>{oc.autor}</Text>
           <View style={styles.enderecoLinha}>
-            <MapPin size={11} color={COR.textoApagado} />
+            <MapPin size={11} color={cores.textoTerciario} />
             <Text style={styles.enderecoTexto} numberOfLines={1}>
-              {[oc.endereco, oc.bairro, oc.cidade].filter(Boolean).join(" • ")}
+              {[oc.endereco, oc.bairro, oc.cidade].filter(Boolean).join(" · ")}
             </Text>
           </View>
         </View>
@@ -601,12 +640,10 @@ function CartaoOcorrencia({
 
       {/* TIPO, TEMPO E STATUS */}
       <View style={styles.postMeta}>
-        <View style={styles.tipoBadge}>
-          <Text style={styles.tipoTexto}>{oc.tipo}</Text>
-        </View>
-        <Text style={styles.tempoTexto}>{tempoRelativo(oc.criadoEm)}</Text>
-        <View style={{ flex: 1 }} />
-        <View style={[styles.statusBadge, { backgroundColor: estilo.bg, borderColor: estilo.borda }]}>
+        <Text style={styles.tipoTexto}>{oc.tipo}</Text>
+        <Text style={styles.tempoTexto}>· {tempoRelativo(oc.criadoEm)}</Text>
+        <View style={{ flexGrow: 1 }} />
+        <View style={[styles.statusBadge, { backgroundColor: estilo.bg }]}>
           <IconeStatus size={11} color={estilo.texto} />
           <Text style={[styles.statusBadgeTexto, { color: estilo.texto }]}>{oc.status}</Text>
         </View>
@@ -627,18 +664,18 @@ function CartaoOcorrencia({
         >
           <ThumbsUp
             size={16}
-            color={oc.curtido ? COR.azul : COR.textoSuave}
-            fill={oc.curtido ? COR.azul : "transparent"}
+            color={oc.curtido ? cores.link : cores.textoSecundario}
+            fill={oc.curtido ? cores.link : "transparent"}
           />
-          <Text style={[styles.interacaoTexto, oc.curtido && { color: COR.azul }]}>{oc.curtidas}</Text>
+          <Text style={[styles.interacaoTexto, oc.curtido && { color: cores.link }]}>{oc.curtidas}</Text>
         </TouchableOpacity>
         <TouchableOpacity style={styles.interacao} onPress={aoComentar} accessibilityLabel="Comentários">
-          <MessageSquare size={16} color={COR.textoSuave} />
+          <MessageSquare size={16} color={cores.textoSecundario} />
           <Text style={styles.interacaoTexto}>{oc.comentarios.length}</Text>
         </TouchableOpacity>
         <View style={{ flex: 1 }} />
         <TouchableOpacity style={styles.interacao} onPress={aoCompartilhar} accessibilityLabel="Compartilhar">
-          <Share2 size={16} color={COR.textoSuave} />
+          <Share2 size={16} color={cores.textoSecundario} />
         </TouchableOpacity>
       </View>
     </View>
@@ -657,6 +694,8 @@ function ModalComentarios({
 }) {
   const [texto, setTexto] = useState("");
   const [enviando, setEnviando] = useState(false);
+  const { cores } = useTema();
+  const styles = useEstilos(criarEstilos);
 
   const handleEnviar = async () => {
     if (!ocorrencia) return;
@@ -677,7 +716,7 @@ function ModalComentarios({
           <View style={styles.folhaCabecalho}>
             <Text style={styles.folhaTitulo}>Comentários</Text>
             <TouchableOpacity onPress={aoFechar} accessibilityLabel="Fechar">
-              <X size={20} color={COR.textoSuave} />
+              <X size={20} color={cores.textoSecundario} />
             </TouchableOpacity>
           </View>
           <FlatList
@@ -695,8 +734,8 @@ function ModalComentarios({
           <View style={styles.comentarioEntrada}>
             <TextInput
               style={styles.comentarioInput}
-              placeholder="Escreva um comentário..."
-              placeholderTextColor={COR.textoApagado}
+              placeholder="Escreva um comentário"
+              placeholderTextColor={cores.textoTerciario}
               value={texto}
               onChangeText={setTexto}
               editable={!enviando}
@@ -740,6 +779,8 @@ function ModalPublicacao({
   const [local, setLocal] = useState<{ coordenada: Coordenada; precisao: number } | null>(null);
   const [buscandoLocal, setBuscandoLocal] = useState(false);
   const [publicando, setPublicando] = useState(false);
+  const { cores } = useTema();
+  const styles = useEstilos(criarEstilos);
 
   useEffect(() => {
     if (aberto) setCidade(cidadeSugerida);
@@ -829,7 +870,10 @@ function ModalPublicacao({
       }
       if (error) {
         console.error("Erro ao inserir ocorrência:", error);
-        Alert.alert("Publicação", `Não foi possível publicar a ocorrência: ${error.message}`);
+        Alert.alert(
+          "Publicação",
+          error.code === "42501" ? MENSAGEM_IDADE_MINIMA : `Não foi possível publicar a ocorrência: ${error.message}`,
+        );
         return;
       }
 
@@ -853,13 +897,13 @@ function ModalPublicacao({
               <Text style={styles.folhaSubtitulo}>{etapas.filter(Boolean).length} de 3 etapas concluídas</Text>
             </View>
             <TouchableOpacity onPress={handleFechar} accessibilityLabel="Fechar">
-              <X size={20} color={COR.textoSuave} />
+              <X size={20} color={cores.textoSecundario} />
             </TouchableOpacity>
           </View>
 
           <ScrollView keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
             {/* 1. TIPO */}
-            <Text style={styles.rotuloForm}>1. Tipo de ocorrência</Text>
+            <Text style={styles.rotuloForm}>Tipo de ocorrência</Text>
             <SeletorOpcoes
               titulo="Tipo de ocorrência"
               opcoes={paraOpcoes(TIPOS_OCORRENCIA)}
@@ -870,7 +914,7 @@ function ModalPublicacao({
             />
 
             {/* 2. LOCAL */}
-            <Text style={styles.rotuloForm}>2. Local</Text>
+            <Text style={styles.rotuloForm}>Local</Text>
             <SeletorOpcoes
               titulo="Cidade"
               opcoes={paraOpcoes(MUNICIPIOS)}
@@ -882,7 +926,7 @@ function ModalPublicacao({
             <TextInput
               style={[styles.campo, { marginTop: 8 }]}
               placeholder="Rua e número (ex.: Av. Independência, 500)"
-              placeholderTextColor={COR.textoApagado}
+              placeholderTextColor={cores.textoTerciario}
               value={endereco}
               onChangeText={setEndereco}
               editable={!publicando}
@@ -890,7 +934,7 @@ function ModalPublicacao({
             <TextInput
               style={[styles.campo, { marginTop: 8 }]}
               placeholder="Bairro"
-              placeholderTextColor={COR.textoApagado}
+              placeholderTextColor={cores.textoTerciario}
               value={bairro}
               onChangeText={setBairro}
               editable={!publicando}
@@ -901,25 +945,25 @@ function ModalPublicacao({
               disabled={buscandoLocal || publicando}
             >
               {buscandoLocal ? (
-                <ActivityIndicator size="small" color={COR.azul} />
+                <ActivityIndicator size="small" color={cores.link} />
               ) : local ? (
-                <CheckCircle size={16} color={COR.sucesso} />
+                <CheckCircle size={16} color={cores.sucesso} />
               ) : (
-                <LocateFixed size={16} color={COR.azul} />
+                <LocateFixed size={16} color={cores.link} />
               )}
-              <Text style={[styles.botaoLocalTexto, local && { color: COR.sucesso }]}>
+              <Text style={[styles.botaoLocalTexto, local && { color: cores.sucesso }]}>
                 {local
                   ? `Localização marcada (precisão ${formatarDistancia(local.precisao)})`
-                  : "Usar minha localização exata (melhora as rotas)"}
+                  : "Usar minha localização atual"}
               </Text>
             </TouchableOpacity>
 
             {/* 3. CONTEÚDO */}
-            <Text style={styles.rotuloForm}>3. Descrição ou foto</Text>
+            <Text style={styles.rotuloForm}>Descrição ou foto</Text>
             <TextInput
               style={[styles.campo, { height: 90, textAlignVertical: "top" }]}
-              placeholder="Descreva o que está acontecendo..."
-              placeholderTextColor={COR.textoApagado}
+              placeholder="Descreva o que está acontecendo"
+              placeholderTextColor={cores.textoTerciario}
               value={descricao}
               onChangeText={setDescricao}
               multiline
@@ -940,11 +984,11 @@ function ModalPublicacao({
             ) : (
               <View style={styles.fotoLinha}>
                 <TouchableOpacity style={styles.botaoFoto} onPress={() => handleEscolherImagem("camera")}>
-                  <Camera size={18} color={COR.azul} />
+                  <Camera size={18} color={cores.link} />
                   <Text style={styles.botaoFotoTexto}>Câmera</Text>
                 </TouchableOpacity>
                 <TouchableOpacity style={styles.botaoFoto} onPress={() => handleEscolherImagem("galeria")}>
-                  <ImagePlus size={18} color={COR.azul} />
+                  <ImagePlus size={18} color={cores.link} />
                   <Text style={styles.botaoFotoTexto}>Galeria</Text>
                 </TouchableOpacity>
               </View>
@@ -968,290 +1012,262 @@ function ModalPublicacao({
   );
 }
 
-const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: COR.fundoPagina },
-  lista: { padding: 16, paddingBottom: 40 },
-  carregando: { flex: 1, alignItems: "center", justifyContent: "center", gap: 10 },
-  carregandoTexto: { fontSize: 13, color: COR.textoSuave, fontWeight: "500" },
+const criarEstilos = (c: Paleta) =>
+  StyleSheet.create({
+    container: { flex: 1, backgroundColor: c.fundo },
+    lista: { padding: ESPACO.lg, paddingBottom: ESPACO.xxl },
+    carregando: { flex: 1, alignItems: "center", justifyContent: "center", gap: ESPACO.md },
+    carregandoTexto: { ...TIPO.legenda, color: c.textoSecundario },
 
-  banner: {
-    backgroundColor: COR.primaria,
-    borderRadius: 18,
-    padding: 20,
-    marginBottom: 16,
-    overflow: "hidden",
-  },
-  bannerCirculo: {
-    position: "absolute",
-    right: -40,
-    top: -40,
-    width: 160,
-    height: 160,
-    borderRadius: 80,
-    backgroundColor: "rgba(255,255,255,0.08)",
-  },
-  bannerTitulo: { color: "#ffffff", fontSize: 22, fontWeight: "900", letterSpacing: -0.4 },
-  bannerTexto: { color: "rgba(255,255,255,0.75)", fontSize: 13, marginTop: 4, lineHeight: 18 },
-  bannerNumeros: { flexDirection: "row", gap: 10, marginTop: 16 },
-  bannerNumero: {
-    flex: 1,
-    backgroundColor: "rgba(255,255,255,0.12)",
-    borderRadius: 12,
-    paddingVertical: 10,
-    alignItems: "center",
-  },
-  bannerValor: { color: "#ffffff", fontSize: 18, fontWeight: "900" },
-  bannerRotulo: { color: "rgba(255,255,255,0.7)", fontSize: 10, fontWeight: "700", textTransform: "uppercase" },
-  botaoPublicar: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
-    gap: 8,
-    backgroundColor: "#ffffff",
-    borderRadius: 14,
-    paddingVertical: 12,
-    marginTop: 16,
-  },
-  botaoPublicarTexto: { color: COR.primaria, fontSize: 14, fontWeight: "800" },
+    tituloLinha: { flexDirection: "row", alignItems: "center", gap: ESPACO.md, marginBottom: ESPACO.lg },
+    titulo: { ...TIPO.tituloTela, color: c.texto },
+    subtitulo: { ...TIPO.legenda, color: c.textoSecundario, marginTop: 2 },
+    botaoPublicar: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 6,
+      height: 40,
+      paddingHorizontal: ESPACO.lg,
+      borderRadius: RAIO.md,
+      backgroundColor: c.primaria,
+    },
+    botaoPublicarTexto: { color: c.sobrePrimaria, fontSize: 14, fontWeight: "600" },
 
-  statusLinha: { flexDirection: "row", gap: 10, marginBottom: 16 },
-  statusCard: {
-    flex: 1,
-    backgroundColor: "#ffffff",
-    borderRadius: 16,
-    borderWidth: 1,
-    borderColor: COR.borda,
-    padding: 12,
-  },
-  statusIcone: {
-    width: 32,
-    height: 32,
-    borderRadius: 10,
-    alignItems: "center",
-    justifyContent: "center",
-    marginBottom: 8,
-  },
-  statusValor: { fontSize: 20, fontWeight: "900", color: COR.textoForte },
-  statusRotulo: { fontSize: 9.5, fontWeight: "800", textTransform: "uppercase", marginTop: 2 },
+    resumo: {
+      flexDirection: "row",
+      backgroundColor: c.superficie,
+      borderRadius: RAIO.lg,
+      borderWidth: 1,
+      borderColor: c.borda,
+      paddingVertical: ESPACO.md,
+      marginBottom: ESPACO.lg,
+    },
+    resumoItem: { flex: 1, paddingHorizontal: ESPACO.sm, alignItems: "center" },
+    resumoDivisor: { borderLeftWidth: StyleSheet.hairlineWidth, borderLeftColor: c.borda },
+    resumoValor: { ...TIPO.numero, fontSize: 20, color: c.texto },
+    resumoRotuloLinha: { flexDirection: "row", alignItems: "center", gap: 6 },
+    resumoRotulo: { fontSize: 11, color: c.textoSecundario, textAlign: "center", marginTop: 2 },
+    ponto: { width: 6, height: 6, borderRadius: 3 },
 
-  card: {
-    backgroundColor: "#ffffff",
-    borderRadius: 16,
-    borderWidth: 1,
-    borderColor: COR.borda,
-    padding: 16,
-    marginBottom: 16,
-  },
-  cardTituloLinha: { flexDirection: "row", alignItems: "center", gap: 10, marginBottom: 12 },
-  cardTitulo: { fontSize: 14, fontWeight: "800", color: COR.textoForte },
-  iconeTile: {
-    width: 32,
-    height: 32,
-    borderRadius: 10,
-    backgroundColor: "rgba(9,31,117,0.08)",
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  busca: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 8,
-    backgroundColor: COR.fundo,
-    borderWidth: 1,
-    borderColor: COR.borda,
-    borderRadius: 16,
-    paddingHorizontal: 14,
-    marginBottom: 12,
-  },
-  buscaInput: { flex: 1, fontSize: 13.5, color: COR.textoMedio, paddingVertical: 10 },
-  rotuloLinha: { flexDirection: "row", alignItems: "center", gap: 5, marginBottom: 8 },
-  rotulo: { fontSize: 10.5, fontWeight: "800", color: COR.textoSuave, textTransform: "uppercase", letterSpacing: 0.5 },
-  chip: {
-    paddingHorizontal: 13,
-    paddingVertical: 8,
-    borderRadius: 20,
-    backgroundColor: COR.fundo,
-    borderWidth: 1,
-    borderColor: COR.borda,
-  },
-  chipAtivo: { backgroundColor: COR.primaria, borderColor: COR.primaria },
-  chipTexto: { fontSize: 12, fontWeight: "700", color: COR.textoSuave },
+    busca: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: ESPACO.sm,
+      height: 44,
+      backgroundColor: c.superficie,
+      borderWidth: 1,
+      borderColor: c.borda,
+      borderRadius: RAIO.md,
+      paddingHorizontal: ESPACO.md,
+      marginBottom: ESPACO.sm,
+    },
+    buscaInput: { flex: 1, fontSize: 15, color: c.texto, paddingVertical: 0 },
+    chips: { marginTop: ESPACO.md, marginBottom: ESPACO.xl },
+    chip: {
+      height: 32,
+      justifyContent: "center",
+      paddingHorizontal: ESPACO.md,
+      borderRadius: RAIO.pilula,
+      borderWidth: 1,
+      borderColor: c.bordaForte,
+      backgroundColor: c.superficie,
+    },
+    chipAtivo: { backgroundColor: c.primariaSuave, borderColor: c.link },
+    chipTexto: { fontSize: 13, fontWeight: "500", color: c.textoSecundario },
+    chipTextoAtivo: { color: c.link, fontWeight: "600" },
 
-  bairroLinha: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    backgroundColor: COR.fundo,
-    borderWidth: 1,
-    borderColor: COR.bordaSuave,
-    borderRadius: 12,
-    padding: 10,
-    marginBottom: 8,
-  },
-  bairroNome: { fontSize: 13, fontWeight: "700", color: COR.textoMedio },
-  bairroBadge: { backgroundColor: "rgba(15,53,160,0.1)", paddingHorizontal: 8, paddingVertical: 3, borderRadius: 8 },
-  bairroBadgeTexto: { fontSize: 11, fontWeight: "800", color: COR.azul },
+    secaoLinha: { flexDirection: "row", alignItems: "center", gap: ESPACO.sm, marginBottom: ESPACO.sm },
+    secaoTitulo: { ...TIPO.secao, color: c.texto },
+    cardLista: {
+      backgroundColor: c.superficie,
+      borderRadius: RAIO.lg,
+      borderWidth: 1,
+      borderColor: c.borda,
+      paddingHorizontal: ESPACO.lg,
+      marginBottom: ESPACO.xl,
+    },
+    divisor: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: c.borda },
+    bairroLinha: { flexDirection: "row", alignItems: "center", gap: ESPACO.md, height: 44 },
+    bairroPosicao: { width: 18, fontSize: 13, fontWeight: "600", color: c.textoTerciario },
+    bairroNome: { flex: 1, fontSize: 14, color: c.texto },
+    bairroTotal: { fontSize: 13, color: c.textoSecundario },
 
-  secaoTitulo: { fontSize: 16, fontWeight: "800", color: COR.textoForte, marginBottom: 12 },
+    vazio: {
+      backgroundColor: c.superficie,
+      borderRadius: RAIO.lg,
+      borderWidth: 1,
+      borderColor: c.borda,
+      padding: ESPACO.xxl,
+      alignItems: "center",
+      gap: ESPACO.sm,
+    },
+    vazioTitulo: { ...TIPO.corpoForte, color: c.texto },
+    vazioTexto: { ...TIPO.legenda, color: c.textoSecundario, textAlign: "center", paddingVertical: ESPACO.sm },
 
-  vazio: {
-    backgroundColor: "#ffffff",
-    borderRadius: 16,
-    borderWidth: 1,
-    borderColor: COR.borda,
-    padding: 30,
-    alignItems: "center",
-    gap: 8,
-  },
-  vazioTitulo: { fontSize: 15, fontWeight: "800", color: COR.textoForte },
-  vazioTexto: { fontSize: 13, color: COR.textoSuave, textAlign: "center", paddingVertical: 8 },
+    post: {
+      backgroundColor: c.superficie,
+      borderRadius: RAIO.lg,
+      borderWidth: 1,
+      borderColor: c.borda,
+      marginBottom: ESPACO.md,
+      overflow: "hidden",
+    },
+    postCabecalho: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: ESPACO.md,
+      paddingHorizontal: ESPACO.lg,
+      paddingTop: ESPACO.lg,
+      paddingBottom: ESPACO.sm,
+    },
+    avatar: {
+      width: 36,
+      height: 36,
+      borderRadius: 18,
+      backgroundColor: c.primariaSuave,
+      alignItems: "center",
+      justifyContent: "center",
+      overflow: "hidden",
+    },
+    avatarImagem: { width: "100%", height: "100%" },
+    avatarIniciais: { color: c.link, fontSize: 13, fontWeight: "600" },
+    postAutor: { ...TIPO.corpoForte, fontSize: 14, color: c.texto },
+    enderecoLinha: { flexDirection: "row", alignItems: "center", gap: 4, marginTop: 1 },
+    enderecoTexto: { fontSize: 12, color: c.textoSecundario, flexShrink: 1 },
+    postMeta: {
+      flexDirection: "row",
+      flexWrap: "wrap",
+      rowGap: ESPACO.xs,
+      alignItems: "center",
+      gap: 6,
+      paddingHorizontal: ESPACO.lg,
+      marginBottom: ESPACO.sm,
+    },
+    tipoTexto: { fontSize: 13, fontWeight: "600", color: c.texto },
+    tempoTexto: { fontSize: 12, color: c.textoTerciario },
+    statusBadge: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 4,
+      paddingHorizontal: ESPACO.sm,
+      height: 24,
+      borderRadius: RAIO.sm,
+    },
+    statusBadgeTexto: { fontSize: 12, fontWeight: "600" },
+    descricao: { ...TIPO.corpo, fontSize: 14, color: c.texto, paddingHorizontal: ESPACO.lg, paddingBottom: ESPACO.md },
+    postImagem: { width: "100%", height: 220, backgroundColor: c.superficieAlt },
+    interacoes: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: ESPACO.xl,
+      paddingHorizontal: ESPACO.lg,
+      height: 48,
+      borderTopWidth: StyleSheet.hairlineWidth,
+      borderTopColor: c.borda,
+    },
+    interacao: { flexDirection: "row", alignItems: "center", gap: 6, paddingVertical: ESPACO.xs },
+    interacaoTexto: { fontSize: 13, fontWeight: "500", color: c.textoSecundario },
 
-  post: {
-    backgroundColor: "#ffffff",
-    borderRadius: 16,
-    borderWidth: 1,
-    borderColor: COR.borda,
-    marginBottom: 16,
-    overflow: "hidden",
-  },
-  postCabecalho: { flexDirection: "row", alignItems: "center", gap: 10, padding: 14, paddingBottom: 8 },
-  avatar: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
-    backgroundColor: COR.primaria,
-    alignItems: "center",
-    justifyContent: "center",
-    overflow: "hidden",
-  },
-  avatarImagem: { width: "100%", height: "100%" },
-  avatarIniciais: { color: "#ffffff", fontSize: 13, fontWeight: "800" },
-  postAutor: { fontSize: 14, fontWeight: "800", color: COR.textoForte },
-  enderecoLinha: { flexDirection: "row", alignItems: "center", gap: 4, marginTop: 2 },
-  enderecoTexto: { fontSize: 11.5, color: COR.textoSuave, flexShrink: 1 },
-  postMeta: { flexDirection: "row", alignItems: "center", gap: 8, paddingHorizontal: 14, marginBottom: 8 },
-  tipoBadge: { backgroundColor: "rgba(9,31,117,0.08)", paddingHorizontal: 9, paddingVertical: 3, borderRadius: 8 },
-  tipoTexto: { fontSize: 11, fontWeight: "800", color: COR.primaria },
-  tempoTexto: { fontSize: 11, color: COR.textoApagado, fontWeight: "600" },
-  statusBadge: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 4,
-    borderWidth: 1,
-    paddingHorizontal: 9,
-    paddingVertical: 4,
-    borderRadius: 20,
-  },
-  statusBadgeTexto: { fontSize: 11, fontWeight: "700" },
-  descricao: { fontSize: 13.5, color: COR.textoMedio, lineHeight: 19, paddingHorizontal: 14, paddingBottom: 12 },
-  postImagem: { width: "100%", height: 220, backgroundColor: COR.bordaSuave },
-  interacoes: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 18,
-    paddingHorizontal: 14,
-    paddingVertical: 12,
-    backgroundColor: COR.fundo,
-    borderTopWidth: 1,
-    borderTopColor: COR.bordaSuave,
-  },
-  interacao: { flexDirection: "row", alignItems: "center", gap: 6, paddingVertical: 2 },
-  interacaoTexto: { fontSize: 12.5, fontWeight: "700", color: COR.textoSuave },
+    folhaFundo: { flex: 1, backgroundColor: c.veu, justifyContent: "flex-end" },
+    folha: {
+      backgroundColor: c.superficie,
+      borderTopLeftRadius: RAIO.lg + 4,
+      borderTopRightRadius: RAIO.lg + 4,
+      padding: ESPACO.lg,
+      paddingBottom: ESPACO.xl,
+    },
+    folhaCabecalho: {
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "space-between",
+      marginBottom: ESPACO.md,
+    },
+    folhaTitulo: { ...TIPO.titulo, color: c.texto },
+    folhaSubtitulo: { ...TIPO.legenda, fontSize: 12, color: c.textoSecundario, marginTop: 2 },
+    comentario: {
+      paddingVertical: ESPACO.sm + 2,
+      borderBottomWidth: StyleSheet.hairlineWidth,
+      borderBottomColor: c.borda,
+    },
+    comentarioAutor: { fontSize: 13, fontWeight: "600", color: c.texto },
+    comentarioTexto: { ...TIPO.legenda, fontSize: 14, color: c.texto, marginTop: 2 },
+    comentarioEntrada: { flexDirection: "row", alignItems: "flex-end", gap: ESPACO.sm, marginTop: ESPACO.md },
+    comentarioInput: {
+      flex: 1,
+      backgroundColor: c.superficieAlt,
+      borderRadius: RAIO.md,
+      paddingHorizontal: ESPACO.md,
+      paddingVertical: ESPACO.sm + 2,
+      fontSize: 15,
+      color: c.texto,
+      maxHeight: 100,
+    },
+    botaoEnviar: {
+      width: 44,
+      height: 44,
+      borderRadius: RAIO.md,
+      backgroundColor: c.primaria,
+      alignItems: "center",
+      justifyContent: "center",
+    },
 
-  folhaFundo: { flex: 1, backgroundColor: "rgba(15,23,42,0.45)", justifyContent: "flex-end" },
-  folha: {
-    backgroundColor: "#ffffff",
-    borderTopLeftRadius: 22,
-    borderTopRightRadius: 22,
-    padding: 18,
-    paddingBottom: 26,
-  },
-  folhaCabecalho: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginBottom: 12 },
-  folhaTitulo: { fontSize: 18, fontWeight: "900", color: COR.textoForte },
-  folhaSubtitulo: { fontSize: 12, color: COR.textoSuave, marginTop: 2 },
-  comentario: { backgroundColor: COR.fundo, borderRadius: 12, padding: 10, marginBottom: 8 },
-  comentarioAutor: { fontSize: 12.5, fontWeight: "800", color: COR.textoForte },
-  comentarioTexto: { fontSize: 13, color: COR.textoMedio, marginTop: 2 },
-  comentarioEntrada: { flexDirection: "row", alignItems: "flex-end", gap: 8, marginTop: 10 },
-  comentarioInput: {
-    flex: 1,
-    backgroundColor: COR.fundo,
-    borderWidth: 1,
-    borderColor: COR.borda,
-    borderRadius: 16,
-    paddingHorizontal: 14,
-    paddingVertical: 10,
-    fontSize: 14,
-    color: COR.texto,
-    maxHeight: 100,
-  },
-  botaoEnviar: {
-    width: 44,
-    height: 44,
-    borderRadius: 14,
-    backgroundColor: COR.botao,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-
-  rotuloForm: { fontSize: 12, fontWeight: "800", color: COR.textoMedio, marginTop: 14, marginBottom: 8 },
-  campo: {
-    backgroundColor: "#ffffff",
-    borderWidth: 1,
-    borderColor: COR.borda,
-    borderRadius: 16,
-    paddingHorizontal: 14,
-    paddingVertical: 11,
-    fontSize: 14,
-    color: COR.textoForte,
-  },
-  botaoLocal: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 8,
-    marginTop: 8,
-    padding: 12,
-    borderRadius: 14,
-    borderWidth: 1,
-    borderStyle: "dashed",
-    borderColor: "#93c5fd",
-    backgroundColor: "#eff6ff",
-  },
-  botaoLocalAtivo: { borderColor: "#a7f3d0", backgroundColor: "#ecfdf5", borderStyle: "solid" },
-  botaoLocalTexto: { flex: 1, fontSize: 12.5, fontWeight: "700", color: COR.azul },
-  fotoLinha: { flexDirection: "row", gap: 10, marginTop: 10 },
-  botaoFoto: {
-    flex: 1,
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
-    gap: 8,
-    paddingVertical: 14,
-    borderRadius: 14,
-    borderWidth: 1,
-    borderColor: COR.borda,
-    backgroundColor: COR.fundo,
-  },
-  botaoFotoTexto: { fontSize: 13, fontWeight: "700", color: COR.azul },
-  previa: { width: "100%", height: 190, borderRadius: 14, backgroundColor: COR.bordaSuave },
-  removerFoto: {
-    position: "absolute",
-    top: 8,
-    right: 8,
-    width: 30,
-    height: 30,
-    borderRadius: 15,
-    backgroundColor: "rgba(15,23,42,0.7)",
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  botaoPrimario: {
-    backgroundColor: COR.botao,
-    borderRadius: 14,
-    paddingVertical: 14,
-    alignItems: "center",
-    justifyContent: "center",
-    marginTop: 18,
-  },
-  botaoPrimarioTexto: { color: "#ffffff", fontSize: 15, fontWeight: "800" },
-});
+    rotuloForm: { ...TIPO.rotulo, fontSize: 13, color: c.textoSecundario, marginTop: ESPACO.lg, marginBottom: ESPACO.sm },
+    campo: {
+      minHeight: 46,
+      backgroundColor: c.superficie,
+      borderWidth: 1,
+      borderColor: c.bordaForte,
+      borderRadius: RAIO.md,
+      paddingHorizontal: ESPACO.md,
+      paddingVertical: ESPACO.sm + 2,
+      fontSize: 15,
+      color: c.texto,
+    },
+    botaoLocal: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: ESPACO.sm,
+      marginTop: ESPACO.sm,
+      height: 44,
+      paddingHorizontal: ESPACO.md,
+      borderRadius: RAIO.md,
+      borderWidth: 1,
+      borderColor: c.bordaForte,
+    },
+    botaoLocalAtivo: { borderColor: c.sucesso, backgroundColor: c.sucessoSuave },
+    botaoLocalTexto: { flex: 1, fontSize: 14, fontWeight: "500", color: c.link },
+    fotoLinha: { flexDirection: "row", gap: ESPACO.sm, marginTop: ESPACO.sm },
+    botaoFoto: {
+      flex: 1,
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "center",
+      gap: ESPACO.sm,
+      height: 48,
+      borderRadius: RAIO.md,
+      borderWidth: 1,
+      borderColor: c.bordaForte,
+    },
+    botaoFotoTexto: { fontSize: 14, fontWeight: "500", color: c.link },
+    previa: { width: "100%", height: 190, borderRadius: RAIO.md, backgroundColor: c.superficieAlt },
+    removerFoto: {
+      position: "absolute",
+      top: ESPACO.sm,
+      right: ESPACO.sm,
+      width: 30,
+      height: 30,
+      borderRadius: 15,
+      backgroundColor: "rgba(15,23,42,0.7)",
+      alignItems: "center",
+      justifyContent: "center",
+    },
+    botaoPrimario: {
+      backgroundColor: c.primaria,
+      borderRadius: RAIO.md,
+      height: 48,
+      alignItems: "center",
+      justifyContent: "center",
+      marginTop: ESPACO.xl,
+    },
+    botaoPrimarioTexto: { color: c.sobrePrimaria, fontSize: 15, fontWeight: "600" },
+  });

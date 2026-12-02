@@ -222,10 +222,21 @@ Read the matching skill **before** generating code:
 - Geocoding by free text can hit homonyms (e.g. "Cunha"); the generator validates the Vale bbox.
 - `reactStrictMode` is `false` in `next.config.ts` — effects run once in dev.
 - `web/package.json` contains unused deps (`expo`, `mysql2`, `bcrypt`, `@expo/vector-icons`); the mobile app itself no longer uses Expo.
-- Mobile backends are configured in `mobile/pluvite/src/lib/configuracao.ts` (`10.0.2.2` = host PC from the
-  emulator; use the LAN IP or Render URL on a phone). Mobile social login returns on `pluvite://auth`, which
+- Mobile backends are configured in `mobile/pluvite/src/lib/configuracao.ts` (`localhost` + `adb reverse tcp:8081/3001/8000`
+  for emulator or USB phone; use the LAN IP or Render URL without a cable). Mobile social login returns on `pluvite://auth`, which
   must be listed in Supabase → Authentication → Redirect URLs.
 - `cache/` (root) holds the OSMnx HTTP cache and SRTM tiles (`cache/srtm/`) — never commit it.
+- Minimum age is 18 (`IDADE_MINIMA` in both `constantes.ts`). Email sign-up asks for the birth date (sent as
+  `data_nascimento` metadata); publishing and commenting require a saved birth date of 18+. The DB enforces it
+  (migration `20261127120000_idade_minima.sql`: restrictive RLS on `ocorrencias`/`comentarios` insert, trigger on
+  `cidadao.data_nascimento`, `handle_new_user` rejects minors) — an RLS refusal arrives as error code `42501`.
+  The web perfil's restricted mode (<16) only remains for legacy accounts.
+- Dark mode: web puts class `escuro` on `<html>` (`web/app/lib/tema.ts`, `SCRIPT_TEMA` in `layout.tsx`,
+  localStorage `pluvite:tema`) and `globals.css` swaps the Tailwind palette variables (inverted slate scale,
+  `.bg-white` → dark surface) instead of `dark:` classes. Mobile uses `TemaProvider` + `useEstilos` (see
+  SKILLS/mobile-screens). Both expose the choice in Perfil → Configurações; the default is LIGHT
+  ("sistema" is opt-in). The mobile start screen without a session is `src/pages/inicio` — a copy of
+  `web/app/page.tsx` (same sections and texts): keep them in sync.
 
 ## Working agreement
 

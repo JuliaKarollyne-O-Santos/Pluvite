@@ -13,6 +13,8 @@ O código é editado no VS Code; o Android Studio fornece o SDK, o JDK e o emula
 | Contatos | Serviços de emergência + contato pessoal do perfil | Supabase (`cidadao`) |
 | Perfil | Dados, informações médicas, contato de emergência, município dos alertas | Supabase (`cidadao`, Storage `avatars`) |
 
+Sem sessão salva, o app abre na **tela inicial** (`src/pages/inicio`, versão mobile da página
+inicial do site), com "Criar conta" e "Já tenho conta". Ao sair da conta, volta para ela.
 Login/Cadastro usam Supabase Auth (e-mail e senha) e login social pelo navegador
 (Google/Facebook, retorno em `pluvite://auth`). A sessão fica salva no AsyncStorage.
 
@@ -39,12 +41,18 @@ escolha o emulador → **Run** (o Metro precisa estar rodando com `npm start`).
 
 | Constante | Padrão | Para quê |
 |-----------|--------|----------|
-| `API_ALERTAS` | `http://10.0.2.2:8000` | Backend Python de alertas (WebSocket, push FCM) |
-| `API_ROTAS` | `http://10.0.2.2:3001` | Backend Express de rotas |
-| `WHATSAPP_ALERTAS` | número do chatbot | Botão "Alertas pelo WhatsApp" |
+| `API_ALERTAS` | `https://pluvite-alertas-api-nu8w.onrender.com` | Backend Python de alertas no Render, o mesmo do site (WebSocket, push FCM) |
+| `API_ROTAS` | `https://pluvite-backend.onrender.com` | Backend Express de rotas no Render |
+| `WHATSAPP_ALERTAS` | `5512982642066` (chatbot) | Botão "Alertas pelo WhatsApp" |
 | `REDIRECT_LOGIN_SOCIAL` | `pluvite://auth` | Retorno do login Google/Facebook |
 
-`10.0.2.2` é o computador visto de dentro do emulador. Em aparelho físico, troque
+`localhost` chega ao computador depois de redirecionar as portas (emulador ou celular no cabo USB):
+
+```powershell
+adb reverse tcp:8081 tcp:8081; adb reverse tcp:3001 tcp:3001; adb reverse tcp:8000 tcp:8000
+```
+
+Rode de novo sempre que reconectar o cabo. Sem cabo (Wi-Fi), troque
 pelo IP local da máquina (ex.: `http://192.168.0.10:3001`) ou pela URL publicada
 no Render, e libere as portas 3001 e 8000 no firewall do Windows.
 

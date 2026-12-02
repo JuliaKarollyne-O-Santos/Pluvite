@@ -1,49 +1,52 @@
 import React, { useCallback, useState } from "react";
 import { Alert, Linking, ScrollView, StyleSheet, Text, TouchableOpacity, View } from "react-native";
-import { useFocusEffect } from "@react-navigation/native";
+import { useFocusEffect, useNavigation } from "@react-navigation/native";
 import {
   AlertTriangle,
   Ambulance,
-  Clock,
+  ChevronRight,
   Flame,
   HeartHandshake,
   Phone,
   Shield,
   ShieldAlert,
+  UserPlus,
 } from "lucide-react-native";
 
 import Cabecalho from "../../components/Cabecalho";
 import BotaoAjudaWhatsApp from "../../components/BotaoAjudaWhatsApp";
-import { COR, SOMBRA } from "../../lib/tema";
+import { useEstilos, useTema } from "../../context/TemaContext";
+import { ESPACO, RAIO, TIPO, type Paleta } from "../../lib/tema";
 import { supabase } from "../lib/supabase";
 
+// Cor de cada serviço só no ícone (identificação rápida); o resto da tela é neutro
 const CONTATOS = [
   {
     nome: "Defesa Civil",
     numero: "199",
     cor: "#2563eb",
-    descricao: "Emergências relacionadas a desastres naturais",
+    descricao: "Enchentes, deslizamentos e desastres naturais",
     Icone: ShieldAlert,
   },
   {
     nome: "Bombeiros",
     numero: "193",
-    cor: "#ef4444",
-    descricao: "Resgates e situações de perigo imediato",
+    cor: "#dc2626",
+    descricao: "Resgates e perigo imediato",
     Icone: Flame,
   },
   {
     nome: "SAMU",
     numero: "192",
-    cor: "#10b981",
-    descricao: "Emergências médicas e primeiros socorros",
+    cor: "#059669",
+    descricao: "Emergências médicas",
     Icone: Ambulance,
   },
   {
     nome: "Polícia Militar",
     numero: "190",
-    cor: COR.botao,
-    descricao: "Ocorrências policiais e segurança pública",
+    cor: "#475569",
+    descricao: "Segurança pública",
     Icone: Shield,
   },
 ];
@@ -56,6 +59,9 @@ interface ContatoPessoal {
 
 export default function Contatos() {
   const [contatoPessoal, setContatoPessoal] = useState<ContatoPessoal | null>(null);
+  const { cores } = useTema();
+  const styles = useEstilos(criarEstilos);
+  const navigation = useNavigation();
 
   // CONTATO DE EMERGÊNCIA DO PERFIL (recarrega ao voltar para a aba)
   useFocusEffect(
@@ -101,85 +107,90 @@ export default function Contatos() {
     <View style={styles.container}>
       <Cabecalho />
       <ScrollView contentContainerStyle={styles.rolagem} showsVerticalScrollIndicator={false}>
-        {/* TÍTULO */}
-        <Text style={styles.titulo}>Contatos de Emergência</Text>
-        <Text style={styles.subtitulo}>Acesso rápido aos principais serviços de emergência</Text>
+        <Text style={styles.titulo}>Emergência</Text>
+        <Text style={styles.subtitulo}>Ligação gratuita, 24 horas, de qualquer telefone.</Text>
 
         {/* AVISO */}
         <View style={styles.aviso}>
-          <AlertTriangle size={18} color="#b91c1c" />
-          <View style={{ flex: 1 }}>
-            <Text style={styles.avisoTitulo}>Em perigo iminente?</Text>
-            <Text style={styles.avisoTexto}>Ligue diretamente para os números abaixo.</Text>
-          </View>
+          <AlertTriangle size={18} color={cores.perigo} />
+          <Text style={styles.avisoTexto}>
+            <Text style={styles.avisoForte}>Em perigo agora? </Text>
+            Saia da área de risco e ligue para um dos serviços abaixo.
+          </Text>
         </View>
 
         {/* SERVIÇOS */}
-        {CONTATOS.map(({ nome, numero, cor, descricao, Icone }) => (
-          <View key={numero} style={[styles.card, SOMBRA]}>
-            <View style={styles.cardLinha}>
-              <View style={[styles.icone, { backgroundColor: `${cor}1a` }]}>
-                <Icone size={22} color={cor} />
+        <Text style={styles.secao}>Serviços públicos</Text>
+        <View style={styles.lista}>
+          {CONTATOS.map(({ nome, numero, cor, descricao, Icone }, indice) => (
+            <View key={numero} style={[styles.linha, indice > 0 && styles.divisor]}>
+              <View style={[styles.icone, { backgroundColor: `${cor}${cores.escuro ? "33" : "14"}` }]}>
+                <Icone size={20} color={cor} />
               </View>
               <View style={{ flex: 1 }}>
                 <Text style={styles.nome}>{nome}</Text>
                 <Text style={styles.descricao}>{descricao}</Text>
-                <View style={styles.disponivel}>
-                  <Clock size={11} color={COR.sucesso} />
-                  <Text style={styles.disponivelTexto}>24h • Sempre disponível</Text>
-                </View>
               </View>
+              <TouchableOpacity
+                style={styles.botaoLigar}
+                onPress={() => ligar(numero)}
+                accessibilityRole="button"
+                accessibilityLabel={`Ligar para ${nome}, ${numero}`}
+              >
+                <Phone size={15} color={cores.sobrePrimaria} />
+                <Text style={styles.botaoLigarTexto}>{numero}</Text>
+              </TouchableOpacity>
             </View>
-            <TouchableOpacity
-              style={[styles.botaoLigar, { backgroundColor: cor }]}
-              onPress={() => ligar(numero)}
-              accessibilityLabel={`Ligar para ${nome}, ${numero}`}
-            >
-              <Phone size={16} color="#ffffff" />
-              <Text style={styles.botaoLigarTexto}>Ligar {numero}</Text>
-            </TouchableOpacity>
-          </View>
-        ))}
+          ))}
+        </View>
 
         {/* CONTATO PESSOAL */}
         <Text style={styles.secao}>Seu contato de emergência</Text>
-        {contatoPessoal ? (
-          <View style={[styles.card, SOMBRA]}>
-            <View style={styles.cardLinha}>
-              <View style={[styles.icone, { backgroundColor: "rgba(9,31,117,0.08)" }]}>
-                <HeartHandshake size={22} color={COR.primaria} />
+        <View style={styles.lista}>
+          {contatoPessoal ? (
+            <View style={styles.linha}>
+              <View style={[styles.icone, { backgroundColor: cores.primariaSuave }]}>
+                <HeartHandshake size={20} color={cores.link} />
               </View>
               <View style={{ flex: 1 }}>
                 <Text style={styles.nome}>{contatoPessoal.nome}</Text>
                 <Text style={styles.descricao}>
-                  {[contatoPessoal.parentesco, contatoPessoal.telefone].filter(Boolean).join(" • ")}
+                  {[contatoPessoal.parentesco, contatoPessoal.telefone].filter(Boolean).join(" · ")}
                 </Text>
               </View>
+              <TouchableOpacity
+                style={styles.botaoLigar}
+                onPress={() => ligar(contatoPessoal.telefone)}
+                accessibilityLabel={`Ligar para ${contatoPessoal.nome}`}
+              >
+                <Phone size={15} color={cores.sobrePrimaria} />
+                <Text style={styles.botaoLigarTexto}>Ligar</Text>
+              </TouchableOpacity>
             </View>
+          ) : (
             <TouchableOpacity
-              style={[styles.botaoLigar, { backgroundColor: COR.primaria }]}
-              onPress={() => ligar(contatoPessoal.telefone)}
+              style={styles.linha}
+              onPress={() => navigation.navigate("Perfil" as never)}
+              accessibilityRole="button"
             >
-              <Phone size={16} color="#ffffff" />
-              <Text style={styles.botaoLigarTexto}>Ligar</Text>
+              <View style={[styles.icone, { backgroundColor: cores.superficieAlt }]}>
+                <UserPlus size={20} color={cores.textoSecundario} />
+              </View>
+              <View style={{ flex: 1 }}>
+                <Text style={styles.nome}>Adicionar contato</Text>
+                <Text style={styles.descricao}>Cadastre em Perfil › Emergência para ligar com um toque.</Text>
+              </View>
+              <ChevronRight size={18} color={cores.textoTerciario} />
             </TouchableOpacity>
-          </View>
-        ) : (
-          <View style={[styles.card, styles.vazio]}>
-            <Text style={styles.descricao}>
-              Cadastre um contato em Perfil → Emergência para ligar com um toque.
-            </Text>
-          </View>
-        )}
+          )}
+        </View>
 
         {/* WHATSAPP */}
-        <View style={[styles.card, SOMBRA, styles.whatsapp]}>
+        <View style={[styles.lista, styles.whatsapp]}>
           <BotaoAjudaWhatsApp variante="destaque" />
           <View style={{ flex: 1 }}>
             <Text style={styles.nome}>Alertas pelo WhatsApp</Text>
-            <Text style={styles.descricao}>
-              Inscreva-se no chatbot da Pluvite e receba os avisos da sua cidade.
-            </Text>
+            <Text style={styles.descricao}>Receba os avisos de risco da sua cidade pelo chatbot do Pluvite.</Text>
           </View>
         </View>
       </ScrollView>
@@ -187,49 +198,46 @@ export default function Contatos() {
   );
 }
 
-const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: COR.fundoPagina },
-  rolagem: { padding: 16, paddingBottom: 40 },
-  titulo: { fontSize: 23, fontWeight: "900", color: COR.texto, letterSpacing: -0.4 },
-  subtitulo: { fontSize: 13, color: COR.textoSuave, marginTop: 2, marginBottom: 14 },
-  aviso: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 10,
-    backgroundColor: "#fef2f2",
-    borderWidth: 1,
-    borderColor: "#fecaca",
-    borderRadius: 16,
-    padding: 14,
-    marginBottom: 16,
-  },
-  avisoTitulo: { fontSize: 14, fontWeight: "800", color: "#b91c1c" },
-  avisoTexto: { fontSize: 12.5, color: "#991b1b", marginTop: 1 },
-  card: {
-    backgroundColor: "#ffffff",
-    borderRadius: 16,
-    borderWidth: 1,
-    borderColor: COR.borda,
-    padding: 16,
-    marginBottom: 12,
-  },
-  cardLinha: { flexDirection: "row", gap: 14, alignItems: "center" },
-  icone: { width: 48, height: 48, borderRadius: 14, alignItems: "center", justifyContent: "center" },
-  nome: { fontSize: 15.5, fontWeight: "800", color: COR.textoForte },
-  descricao: { fontSize: 12.5, color: COR.textoSuave, marginTop: 2, lineHeight: 17 },
-  disponivel: { flexDirection: "row", alignItems: "center", gap: 4, marginTop: 6 },
-  disponivelTexto: { fontSize: 11, fontWeight: "700", color: COR.sucesso },
-  botaoLigar: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
-    gap: 8,
-    borderRadius: 12,
-    paddingVertical: 12,
-    marginTop: 14,
-  },
-  botaoLigarTexto: { color: "#ffffff", fontSize: 15, fontWeight: "800" },
-  secao: { fontSize: 15, fontWeight: "800", color: COR.textoForte, marginTop: 8, marginBottom: 10 },
-  vazio: { borderStyle: "dashed", backgroundColor: COR.fundo },
-  whatsapp: { flexDirection: "row", alignItems: "center", gap: 16, marginTop: 8 },
-});
+const criarEstilos = (c: Paleta) =>
+  StyleSheet.create({
+    container: { flex: 1, backgroundColor: c.fundo },
+    rolagem: { padding: ESPACO.lg, paddingBottom: ESPACO.xxl },
+    titulo: { ...TIPO.tituloTela, color: c.texto },
+    subtitulo: { ...TIPO.legenda, color: c.textoSecundario, marginTop: 2, marginBottom: ESPACO.lg },
+    aviso: {
+      flexDirection: "row",
+      alignItems: "flex-start",
+      gap: ESPACO.md,
+      backgroundColor: c.perigoSuave,
+      borderRadius: RAIO.lg,
+      padding: ESPACO.md,
+      marginBottom: ESPACO.xl,
+    },
+    avisoTexto: { flex: 1, ...TIPO.legenda, color: c.texto },
+    avisoForte: { fontWeight: "600", color: c.perigo },
+    secao: { ...TIPO.secao, color: c.texto, marginBottom: ESPACO.sm, marginLeft: 2 },
+    lista: {
+      backgroundColor: c.superficie,
+      borderRadius: RAIO.lg,
+      borderWidth: 1,
+      borderColor: c.borda,
+      paddingHorizontal: ESPACO.lg,
+      marginBottom: ESPACO.xl,
+    },
+    linha: { flexDirection: "row", alignItems: "center", gap: ESPACO.md, paddingVertical: ESPACO.md + 2 },
+    divisor: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: c.borda },
+    icone: { width: 40, height: 40, borderRadius: RAIO.md, alignItems: "center", justifyContent: "center" },
+    nome: { ...TIPO.corpoForte, color: c.texto },
+    descricao: { ...TIPO.legenda, color: c.textoSecundario, marginTop: 1 },
+    botaoLigar: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 6,
+      height: 36,
+      paddingHorizontal: ESPACO.md + 2,
+      borderRadius: RAIO.pilula,
+      backgroundColor: c.primaria,
+    },
+    botaoLigarTexto: { color: c.sobrePrimaria, fontSize: 14, fontWeight: "600" },
+    whatsapp: { flexDirection: "row", alignItems: "center", gap: ESPACO.lg, paddingVertical: ESPACO.lg },
+  });

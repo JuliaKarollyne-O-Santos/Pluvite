@@ -2,9 +2,9 @@
  * Botão de ajuda do WhatsApp — versão mobile do web/app/components/BotaoAjudaWhatsApp.tsx.
  *
  * Mostra como se inscrever nos alertas pelo chatbot (web/app/python/chatbot) e abre a
- * conversa com o número que envia os alertas, já com "pluvite" escrito. Sempre vermelho
- * (tom de alerta); a variante "destaque" pulsa. Se o município do cidadão estiver em alerta,
- * as instruções mostram um aviso.
+ * conversa com o número que envia os alertas, já com "pluvite" escrito. No cabeçalho é um
+ * botão discreto (ganha um ponto quando o município está em alerta); a variante "destaque"
+ * é verde e pulsa.
  */
 
 import React, { useEffect, useRef, useState } from "react";
@@ -25,7 +25,8 @@ import { AlertTriangle, ExternalLink, X } from "lucide-react-native";
 
 import { useAlerta } from "../context/AlertaContext";
 import { WHATSAPP_ALERTAS } from "../lib/configuracao";
-import { COR } from "../lib/tema";
+import { useEstilos, useTema } from "../context/TemaContext";
+import { ESPACO, RAIO, SOMBRA_FLUTUANTE, TIPO, type Paleta } from "../lib/tema";
 import { alertaAindaVale } from "../services/alertas";
 
 const NUMERO_WHATSAPP = WHATSAPP_ALERTAS.replace(/\D/g, "");
@@ -37,7 +38,7 @@ const PASSOS = [
   { titulo: "Abra a conversa", texto: 'Toque em "Abrir WhatsApp" abaixo.' },
   { titulo: "Envie PLUVITE", texto: "A palavra já vem escrita. É só enviar a mensagem." },
   { titulo: "Responda com sua cidade", texto: "Digite o nome do município que quer acompanhar." },
-  { titulo: "Pronto!", texto: "Você vai receber os alertas de risco da sua cidade por lá." },
+  { titulo: "Pronto", texto: "Você vai receber os alertas de risco da sua cidade por lá." },
 ];
 
 export function IconeWhatsApp({ tamanho = 20, cor = "#ffffff" }: { tamanho?: number; cor?: string }) {
@@ -50,13 +51,18 @@ export function IconeWhatsApp({ tamanho = 20, cor = "#ffffff" }: { tamanho?: num
 
 export default function BotaoAjudaWhatsApp({
   variante = "cabecalho",
+  tamanho = 56,
 }: {
   /** "cabecalho" = botão pequeno no cabeçalho; "destaque" = botão grande pulsando */
   variante?: "cabecalho" | "destaque";
+  /** Diâmetro do botão na variante "destaque" (padrão 56) */
+  tamanho?: number;
 }) {
   const { ultimoAlerta, municipioAlertas } = useAlerta();
   const [aberto, setAberto] = useState(false);
   const pulso = useRef(new Animated.Value(0)).current;
+  const { cores } = useTema();
+  const styles = useEstilos(criarEstilos);
 
   const emAlerta =
     !!ultimoAlerta && ultimoAlerta.prioridade !== "Zona Segura" && alertaAindaVale(ultimoAlerta);
@@ -94,13 +100,17 @@ export default function BotaoAjudaWhatsApp({
         accessibilityRole="button"
         accessibilityLabel={rotulo}
         activeOpacity={0.8}
-        style={[styles.botao, destaque ? styles.botaoDestaque : styles.botaoCabecalho]}
+        style={[
+          styles.botao,
+          destaque ? [styles.botaoDestaque, { width: tamanho, height: tamanho }] : styles.botaoCabecalho,
+        ]}
       >
         {destaque && (
           <Animated.View
             pointerEvents="none"
             style={[
               styles.anel,
+              { width: tamanho, height: tamanho, borderRadius: tamanho / 2 },
               {
                 opacity: pulso.interpolate({ inputRange: [0, 1], outputRange: [0.7, 0] }),
                 transform: [{ scale: pulso.interpolate({ inputRange: [0, 1], outputRange: [1, 1.6] }) }],
@@ -108,7 +118,7 @@ export default function BotaoAjudaWhatsApp({
             ]}
           />
         )}
-        <IconeWhatsApp tamanho={destaque ? 30 : 18} />
+        <IconeWhatsApp tamanho={destaque ? Math.round(tamanho * 0.5) : 18} />
         {emAlerta && !destaque && <View style={styles.pontoAlerta} />}
       </TouchableOpacity>
 
@@ -119,7 +129,7 @@ export default function BotaoAjudaWhatsApp({
             {/* CABEÇALHO */}
             <View style={styles.cabecalho}>
               <View style={styles.iconeVerde}>
-                <IconeWhatsApp tamanho={22} />
+                <IconeWhatsApp tamanho={20} cor={cores.whatsapp} />
               </View>
               <View style={{ flex: 1 }}>
                 <Text style={styles.titulo}>Alertas pelo WhatsApp</Text>
@@ -130,7 +140,7 @@ export default function BotaoAjudaWhatsApp({
                 accessibilityLabel="Fechar"
                 style={styles.fechar}
               >
-                <X size={18} color="#ffffff" />
+                <X size={20} color={cores.textoSecundario} />
               </TouchableOpacity>
             </View>
 
@@ -138,9 +148,9 @@ export default function BotaoAjudaWhatsApp({
               {/* AVISO DE ALERTA ATIVO */}
               {emAlerta && (
                 <View style={styles.aviso}>
-                  <AlertTriangle size={16} color="#b91c1c" />
+                  <AlertTriangle size={16} color={cores.perigo} />
                   <Text style={styles.avisoTexto}>
-                    <Text style={{ fontWeight: "800" }}>{municipioAlertas} está em alerta. </Text>
+                    <Text style={{ fontWeight: "600" }}>{municipioAlertas} está em alerta. </Text>
                     Inscreva-se para receber as próximas atualizações no celular.
                   </Text>
                 </View>
@@ -186,129 +196,112 @@ export default function BotaoAjudaWhatsApp({
   );
 }
 
-const styles = StyleSheet.create({
-  botao: {
-    alignItems: "center",
-    justifyContent: "center",
-    backgroundColor: "#dc2626",
-    borderRadius: 999,
-  },
-  botaoCabecalho: {
-    width: 38,
-    height: 38,
-    borderWidth: 2,
-    borderColor: "rgba(255,255,255,0.3)",
-  },
-  botaoDestaque: {
-    width: 60,
-    height: 60,
-    shadowColor: "#000",
-    shadowOpacity: 0.25,
-    shadowRadius: 8,
-    shadowOffset: { width: 0, height: 4 },
-    elevation: 6,
-  },
-  anel: {
-    position: "absolute",
-    width: 60,
-    height: 60,
-    borderRadius: 30,
-    borderWidth: 2,
-    borderColor: "rgba(239,68,68,0.6)",
-  },
-  pontoAlerta: {
-    position: "absolute",
-    top: -1,
-    right: -1,
-    width: 11,
-    height: 11,
-    borderRadius: 6,
-    backgroundColor: "#fbbf24",
-    borderWidth: 2,
-    borderColor: COR.marinho,
-  },
-  overlay: {
-    flex: 1,
-    backgroundColor: "rgba(0,0,0,0.6)",
-    justifyContent: "center",
-    padding: 16,
-  },
-  caixa: {
-    backgroundColor: "#ffffff",
-    borderRadius: 16,
-    overflow: "hidden",
-    maxHeight: "90%",
-  },
-  cabecalho: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 12,
-    backgroundColor: COR.marinho,
-    paddingHorizontal: 18,
-    paddingVertical: 14,
-  },
-  iconeVerde: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
-    backgroundColor: "#25D366",
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  titulo: { color: "#ffffff", fontSize: 17, fontWeight: "700" },
-  subtitulo: { color: "rgba(255,255,255,0.7)", fontSize: 12 },
-  fechar: { padding: 6, borderRadius: 8 },
-  aviso: {
-    flexDirection: "row",
-    gap: 8,
-    marginHorizontal: 18,
-    marginTop: 16,
-    padding: 12,
-    borderRadius: 12,
-    backgroundColor: "#fef2f2",
-  },
-  avisoTexto: { flex: 1, fontSize: 13, color: "#b91c1c", lineHeight: 18 },
-  passos: { paddingHorizontal: 18, paddingVertical: 16, gap: 12 },
-  passo: { flexDirection: "row", gap: 12, alignItems: "flex-start" },
-  numero: {
-    width: 28,
-    height: 28,
-    borderRadius: 14,
-    backgroundColor: "#f1f5f9",
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  numeroTexto: { fontSize: 13, fontWeight: "700", color: COR.botao },
-  passoTitulo: { fontSize: 14, fontWeight: "600", color: COR.texto },
-  passoTexto: { fontSize: 13, color: "#475569" },
-  dica: {
-    marginHorizontal: 18,
-    padding: 12,
-    borderRadius: 12,
-    backgroundColor: COR.fundo,
-    fontSize: 12,
-    color: COR.textoSuave,
-    lineHeight: 17,
-  },
-  negrito: { fontWeight: "800" },
-  acao: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
-    gap: 8,
-    margin: 18,
-    paddingVertical: 13,
-    borderRadius: 12,
-    backgroundColor: COR.whatsapp,
-  },
-  acaoTexto: { color: "#ffffff", fontSize: 15, fontWeight: "700" },
-  semNumero: {
-    margin: 18,
-    padding: 12,
-    borderRadius: 12,
-    backgroundColor: "#fffbeb",
-    color: "#b45309",
-    textAlign: "center",
-    fontSize: 13,
-  },
-});
+const criarEstilos = (c: Paleta) =>
+  StyleSheet.create({
+    botao: { alignItems: "center", justifyContent: "center", borderRadius: RAIO.pilula },
+    // Discreto no cabeçalho: ícone branco sobre um véu claro (o ponto avisa quando há alerta)
+    botaoCabecalho: { width: 36, height: 36, backgroundColor: "rgba(255,255,255,0.12)" },
+    botaoDestaque: { width: 56, height: 56, backgroundColor: c.whatsapp, ...SOMBRA_FLUTUANTE },
+    anel: {
+      position: "absolute",
+      width: 56,
+      height: 56,
+      borderRadius: 28,
+      borderWidth: 2,
+      borderColor: c.whatsapp,
+    },
+    pontoAlerta: {
+      position: "absolute",
+      top: 1,
+      right: 1,
+      width: 10,
+      height: 10,
+      borderRadius: 5,
+      backgroundColor: "#f5b400",
+      borderWidth: 2,
+      borderColor: c.marca,
+    },
+    overlay: { flex: 1, backgroundColor: c.veu, justifyContent: "center", padding: ESPACO.lg },
+    caixa: {
+      backgroundColor: c.superficie,
+      borderRadius: RAIO.lg,
+      overflow: "hidden",
+      maxHeight: "90%",
+      ...SOMBRA_FLUTUANTE,
+    },
+    cabecalho: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: ESPACO.md,
+      paddingHorizontal: ESPACO.lg,
+      paddingTop: ESPACO.lg,
+      paddingBottom: ESPACO.md,
+      borderBottomWidth: 1,
+      borderBottomColor: c.borda,
+    },
+    iconeVerde: {
+      width: 36,
+      height: 36,
+      borderRadius: RAIO.md,
+      backgroundColor: c.sucessoSuave,
+      alignItems: "center",
+      justifyContent: "center",
+    },
+    titulo: { ...TIPO.titulo, color: c.texto },
+    subtitulo: { ...TIPO.legenda, color: c.textoSecundario },
+    fechar: { padding: ESPACO.xs },
+    aviso: {
+      flexDirection: "row",
+      gap: ESPACO.sm,
+      marginHorizontal: ESPACO.lg,
+      marginTop: ESPACO.lg,
+      padding: ESPACO.md,
+      borderRadius: RAIO.md,
+      backgroundColor: c.perigoSuave,
+    },
+    avisoTexto: { flex: 1, ...TIPO.legenda, color: c.perigo },
+    passos: { paddingHorizontal: ESPACO.lg, paddingVertical: ESPACO.lg, gap: ESPACO.md },
+    passo: { flexDirection: "row", gap: ESPACO.md, alignItems: "flex-start" },
+    numero: {
+      width: 24,
+      height: 24,
+      borderRadius: 12,
+      borderWidth: 1,
+      borderColor: c.bordaForte,
+      alignItems: "center",
+      justifyContent: "center",
+    },
+    numeroTexto: { fontSize: 12, fontWeight: "600", color: c.textoSecundario },
+    passoTitulo: { ...TIPO.corpoForte, fontSize: 14, color: c.texto },
+    passoTexto: { ...TIPO.legenda, color: c.textoSecundario },
+    dica: {
+      marginHorizontal: ESPACO.lg,
+      padding: ESPACO.md,
+      borderRadius: RAIO.md,
+      backgroundColor: c.superficieAlt,
+      ...TIPO.legenda,
+      fontSize: 12,
+      color: c.textoSecundario,
+    },
+    negrito: { fontWeight: "600", color: c.texto },
+    acao: {
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "center",
+      gap: ESPACO.sm,
+      margin: ESPACO.lg,
+      height: 48,
+      borderRadius: RAIO.md,
+      backgroundColor: c.whatsapp,
+    },
+    acaoTexto: { color: "#ffffff", fontSize: 15, fontWeight: "600" },
+    semNumero: {
+      margin: ESPACO.lg,
+      padding: ESPACO.md,
+      borderRadius: RAIO.md,
+      backgroundColor: c.avisoSuave,
+      color: c.aviso,
+      textAlign: "center",
+      ...TIPO.legenda,
+    },
+  });

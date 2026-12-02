@@ -10,7 +10,24 @@ import {
   TouchableOpacity,
   View,
 } from "react-native";
-import { CloudRain, Droplets, MapPin, Search, Sun, Wind } from "lucide-react-native";
+import { useNavigation } from "@react-navigation/native";
+import {
+  ChevronRight,
+  Cloud,
+  CloudFog,
+  CloudLightning,
+  CloudRain,
+  CloudSnow,
+  CloudSun,
+  Droplets,
+  Info,
+  MapPin,
+  Search,
+  Sun,
+  Thermometer,
+  Wind,
+  type LucideIcon,
+} from "lucide-react-native";
 
 import Cabecalho from "../../components/Cabecalho";
 import BotaoAjudaWhatsApp from "../../components/BotaoAjudaWhatsApp";
@@ -20,7 +37,8 @@ import AlertaDestaqueCard from "../../components/AlertaDestaqueCard";
 import AlertaEmergenciaModal from "../../components/AlertaEmergenciaModal";
 import { CENTRO_MUNICIPIO, MUNICIPIOS, normalizar, type Municipio } from "../../lib/constantes";
 import { distanciaMetros, type Coordenada } from "../../lib/geo";
-import { COR, SOMBRA } from "../../lib/tema";
+import { useEstilos, useTema } from "../../context/TemaContext";
+import { ESPACO, RAIO, TIPO, type Paleta } from "../../lib/tema";
 
 interface DadosClima {
   temperatura: number;
@@ -69,15 +87,23 @@ interface RespostaOpenMeteo {
 const CIDADE_PADRAO: Municipio = "Taubaté";
 const DIAS_PREVISAO = 6;
 
-// Mapeia o weathercode da Open-Meteo pra um emoji simples
-function getEmojiClima(codigo: number) {
-  if (codigo === 0) return "☀️";
-  if (codigo <= 3) return "🌤️";
-  if (codigo <= 49) return "🌫️";
-  if (codigo <= 69) return "🌧️";
-  if (codigo <= 79) return "❄️";
-  if (codigo <= 99) return "⛈️";
-  return "🌤️";
+// Ícone (traço, mesma família do resto do app) para o weathercode da Open-Meteo
+function iconeClima(codigo: number): LucideIcon {
+  if (codigo === 0) return Sun;
+  if (codigo <= 2) return CloudSun;
+  if (codigo === 3) return Cloud;
+  if (codigo <= 49) return CloudFog;
+  if (codigo <= 69) return CloudRain;
+  if (codigo <= 79) return CloudSnow;
+  if (codigo <= 82) return CloudRain;
+  if (codigo <= 99) return CloudLightning;
+  return CloudSun;
+}
+
+// "Sex., 27 de nov." — só a primeira letra em maiúscula
+function dataCurta(data: Date) {
+  const texto = data.toLocaleDateString("pt-BR", { weekday: "short", day: "numeric", month: "short" });
+  return texto.charAt(0).toUpperCase() + texto.slice(1);
 }
 
 function getCondicaoTexto(codigo: number) {
@@ -132,6 +158,9 @@ function municipiosProximos(coordenada: Coordenada, excluir: string): Municipio[
 export default function Clima() {
   // Alerta vindo do push, do WebSocket ou da consulta feita ao abrir o app
   const { alerta, ultimoAlerta, dispensar, reabrir, municipioAlertas } = useAlerta();
+  const { cores } = useTema();
+  const styles = useEstilos(criarEstilos);
+  const navigation = useNavigation();
 
   const [busca, setBusca] = useState("");
   const [carregando, setCarregando] = useState(true);
@@ -149,7 +178,7 @@ export default function Clima() {
     try {
       const local = await localizarCidade(nomeCidade);
       if (!local) {
-        Alert.alert("Clima", "Cidade não encontrada!");
+        Alert.alert("Clima", "Cidade não encontrada.");
         return;
       }
 
@@ -189,12 +218,10 @@ export default function Clima() {
           };
         }),
       );
-      setCidadesProximas(
-        resultados.flatMap((r) => (r.status === "fulfilled" ? [r.value] : [])),
-      );
+      setCidadesProximas(resultados.flatMap((r) => (r.status === "fulfilled" ? [r.value] : [])));
     } catch (erroClima) {
       console.error("Erro ao carregar o clima:", erroClima);
-      setErro("Não foi possível carregar o clima. Verifique sua internet.");
+      setErro("Não foi possível carregar o clima. Verifique sua conexão.");
     } finally {
       setCarregando(false);
     }
@@ -218,6 +245,11 @@ export default function Clima() {
   };
 
   const hoje = new Date();
+  const IconeAtual = dadosClima ? iconeClima(dadosClima.codigo) : CloudSun;
+  // Faixa de temperatura da semana, para as barras mín–máx da previsão
+  const menorMin = previsao.length ? Math.min(...previsao.map((d) => d.min)) : 0;
+  const maiorMax = previsao.length ? Math.max(...previsao.map((d) => d.max)) : 1;
+  const amplitude = Math.max(1, maiorMax - menorMin);
 
   return (
     <View style={styles.container}>
@@ -225,152 +257,167 @@ export default function Clima() {
 
       {carregando && !dadosClima ? (
         <View style={styles.carregando}>
-          <ActivityIndicator size="large" color={COR.destaque} />
-          <Text style={styles.carregandoTexto}>Carregando previsão...</Text>
+          <ActivityIndicator size="large" color={cores.primaria} />
+          <Text style={styles.carregandoTexto}>Carregando previsão</Text>
         </View>
       ) : (
         <ScrollView
           contentContainerStyle={styles.rolagem}
           showsVerticalScrollIndicator={false}
-          refreshControl={<RefreshControl refreshing={atualizando} onRefresh={handleAtualizar} />}
+          refreshControl={
+            <RefreshControl
+              refreshing={atualizando}
+              onRefresh={handleAtualizar}
+              colors={[cores.primaria]}
+              progressBackgroundColor={cores.superficie}
+            />
+          }
           keyboardShouldPersistTaps="handled"
         >
           {/* Emergência em andamento — fica no topo enquanto o alerta vale */}
           <AlertaDestaqueCard alerta={ultimoAlerta} aoTocar={reabrir} />
 
           {!municipioAlertas && (
-            <View style={styles.avisoMunicipio}>
-              <Text style={styles.avisoMunicipioTitulo}>Escolha sua cidade para receber alertas</Text>
-              <Text style={styles.avisoMunicipioTexto}>
-                Acesse Perfil → Notificações e selecione o município que deseja acompanhar.
-              </Text>
-            </View>
+            <TouchableOpacity
+              style={styles.aviso}
+              onPress={() => navigation.navigate("Perfil" as never)}
+              accessibilityRole="button"
+            >
+              <Info size={18} color={cores.link} />
+              <View style={{ flex: 1 }}>
+                <Text style={styles.avisoTitulo}>Ative os alertas da sua cidade</Text>
+                <Text style={styles.avisoTexto}>Escolha o município em Perfil › Notificações.</Text>
+              </View>
+              <ChevronRight size={18} color={cores.textoTerciario} />
+            </TouchableOpacity>
           )}
 
-          {/* TÍTULO */}
-          <Text style={styles.titulo}>Previsão do Tempo</Text>
-          <Text style={styles.subtitulo}>Condições atuais e próximos dias no Vale do Paraíba</Text>
-
           {/* BUSCA */}
-          <View style={[styles.busca, SOMBRA]}>
-            <Search size={18} color={COR.textoApagado} />
+          <View style={styles.busca}>
+            <Search size={18} color={cores.textoTerciario} />
             <TextInput
               style={styles.buscaInput}
-              placeholder="Buscar cidade..."
-              placeholderTextColor={COR.textoApagado}
+              placeholder="Buscar cidade"
+              placeholderTextColor={cores.textoTerciario}
               value={busca}
               onChangeText={setBusca}
               onSubmitEditing={handleBuscar}
               returnKeyType="search"
             />
-            <TouchableOpacity style={styles.buscaBotao} onPress={handleBuscar} disabled={carregando}>
-              {carregando ? (
-                <ActivityIndicator size="small" color="#ffffff" />
-              ) : (
-                <Text style={styles.buscaBotaoTexto}>Buscar</Text>
-              )}
-            </TouchableOpacity>
+            {carregando && <ActivityIndicator size="small" color={cores.primaria} />}
           </View>
 
           {erro && <Text style={styles.erro}>{erro}</Text>}
 
           {dadosClima && (
             <>
-              {/* CARD PRINCIPAL (mesmo azul do Clima do site) */}
-              <View style={styles.hero}>
-                <View style={styles.heroCirculo} />
-                <View style={{ flex: 1 }}>
-                  <View style={styles.heroCidade}>
-                    <MapPin size={18} color="rgba(255,255,255,0.85)" />
-                    <Text style={styles.heroCidadeTexto} numberOfLines={1}>
-                      {dadosClima.cidade}
+              {/* AGORA */}
+              <View style={styles.card}>
+                <View style={styles.agoraTopo}>
+                  <MapPin size={15} color={cores.textoSecundario} />
+                  <Text style={styles.agoraCidade} numberOfLines={1}>
+                    {dadosClima.cidade}
+                  </Text>
+                  <Text style={styles.agoraData}>
+                    {dataCurta(hoje)}
+                  </Text>
+                </View>
+                <View style={styles.agoraCentro}>
+                  <View style={{ flex: 1 }}>
+                    <Text style={styles.agoraTemperatura}>{dadosClima.temperatura}°</Text>
+                    <Text style={styles.agoraCondicao}>{getCondicaoTexto(dadosClima.codigo)}</Text>
+                    <Text style={styles.agoraMinMax}>
+                      Máx. {dadosClima.tempMax}° · Mín. {dadosClima.tempMin}°
                     </Text>
                   </View>
-                  <Text style={styles.heroDia}>
-                    {hoje.toLocaleDateString("pt-BR", { weekday: "long" })}
-                  </Text>
-                  <Text style={styles.heroData}>
-                    {hoje.toLocaleDateString("pt-BR", { day: "numeric", month: "long", year: "numeric" })}
-                  </Text>
-                  <Text style={styles.heroTemperatura}>{dadosClima.temperatura}°C</Text>
-                  <Text style={styles.heroMinMax}>
-                    Máx: {dadosClima.tempMax}°   Mín: {dadosClima.tempMin}°
-                  </Text>
-                  <View style={styles.heroCondicao}>
-                    <Text style={styles.heroCondicaoTexto}>{getCondicaoTexto(dadosClima.codigo)}</Text>
-                  </View>
+                  <IconeAtual size={72} color={cores.link} strokeWidth={1.4} />
                 </View>
-                <Text style={styles.heroEmoji}>{getEmojiClima(dadosClima.codigo)}</Text>
+
+                {/* DETALHES */}
+                <View style={styles.detalhes}>
+                  {[
+                    { rotulo: "Chuva", valor: `${dadosClima.chuva}%`, Icone: CloudRain },
+                    { rotulo: "Sensação", valor: `${dadosClima.sensacao}°`, Icone: Thermometer },
+                    { rotulo: "Vento", valor: `${dadosClima.vento} km/h`, Icone: Wind },
+                    { rotulo: "Umidade", valor: `${dadosClima.umidade}%`, Icone: Droplets },
+                  ].map(({ rotulo, valor, Icone }) => (
+                    <View key={rotulo} style={styles.detalhe}>
+                      <Icone size={16} color={cores.textoTerciario} />
+                      <Text style={styles.detalheValor}>{valor}</Text>
+                      <Text style={styles.detalheRotulo}>{rotulo}</Text>
+                    </View>
+                  ))}
+                </View>
               </View>
 
               {/* PRÓXIMOS DIAS */}
-              <View style={[styles.card, SOMBRA]}>
-                <Text style={styles.cardTitulo}>Próximos dias</Text>
-                <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
-                  {previsao.map((dia) => (
-                    <View key={dia.dia + dia.max} style={styles.dia}>
-                      <Text style={styles.diaNome}>{dia.dia}</Text>
-                      <Text style={styles.diaEmoji}>{getEmojiClima(dia.codigo)}</Text>
-                      <Text style={styles.diaMax}>{dia.max}°</Text>
-                      <Text style={styles.diaMin}>{dia.min}°</Text>
-                      <Text style={styles.diaChuva}>💧{dia.chuva}%</Text>
-                    </View>
-                  ))}
-                </ScrollView>
-              </View>
-
-              {/* MAIS INFORMAÇÕES */}
-              <View style={[styles.card, SOMBRA]}>
-                <Text style={styles.cardTitulo}>Mais informações</Text>
-                <View style={styles.grade}>
-                  {[
-                    { rotulo: "Chuva", valor: `${dadosClima.chuva}%`, Icone: CloudRain, cor: COR.destaque },
-                    { rotulo: "Sensação", valor: `${dadosClima.sensacao}°C`, Icone: Sun, cor: "#ea580c" },
-                    { rotulo: "Vento", valor: `${dadosClima.vento} km/h`, Icone: Wind, cor: "#16a34a" },
-                    { rotulo: "Umidade", valor: `${dadosClima.umidade}%`, Icone: Droplets, cor: "#0d9488" },
-                  ].map(({ rotulo, valor, Icone, cor }) => (
-                    <View key={rotulo} style={styles.info}>
-                      <View style={[styles.infoIcone, { backgroundColor: `${cor}1a` }]}>
-                        <Icone size={16} color={cor} />
+              <Text style={styles.secaoTitulo}>Próximos {previsao.length} dias</Text>
+              <View style={[styles.card, styles.cardLista]}>
+                {previsao.map((dia, indice) => {
+                  const IconeDia = iconeClima(dia.codigo);
+                  return (
+                    <View key={dia.dia + dia.max} style={[styles.diaLinha, indice > 0 && styles.divisor]}>
+                      <Text style={styles.diaNome} numberOfLines={1}>{dia.dia}</Text>
+                      <IconeDia size={20} color={cores.textoSecundario} strokeWidth={1.6} />
+                      <Text style={[styles.diaChuva, dia.chuva < 30 && { color: cores.textoTerciario }]} numberOfLines={1}>
+                        {dia.chuva}%
+                      </Text>
+                      <Text style={styles.diaMin} numberOfLines={1}>{dia.min}°</Text>
+                      <View style={styles.faixa}>
+                        <View
+                          style={[
+                            styles.faixaPreenchida,
+                            {
+                              left: `${((dia.min - menorMin) / amplitude) * 100}%`,
+                              right: `${((maiorMax - dia.max) / amplitude) * 100}%`,
+                            },
+                          ]}
+                        />
                       </View>
-                      <Text style={styles.infoRotulo}>{rotulo}</Text>
-                      <Text style={styles.infoValor}>{valor}</Text>
+                      <Text style={styles.diaMax} numberOfLines={1}>{dia.max}°</Text>
                     </View>
-                  ))}
-                </View>
+                  );
+                })}
               </View>
 
               {/* CIDADES PRÓXIMAS */}
               {cidadesProximas.length > 0 && (
-                <View style={[styles.card, SOMBRA]}>
-                  <Text style={styles.cardTitulo}>Cidades próximas</Text>
-                  {cidadesProximas.map((c) => (
-                    <TouchableOpacity
-                      key={c.nome}
-                      style={styles.proxima}
-                      onPress={() => carregarCidade(c.nome)}
-                    >
-                      <View style={{ flex: 1 }}>
-                        <Text style={styles.proximaNome}>{c.nome}</Text>
-                        <Text style={styles.proximaCondicao}>{getCondicaoTexto(c.codigo)}</Text>
-                      </View>
-                      <Text style={styles.proximaTemp}>{c.temp}°</Text>
-                      <Text style={styles.proximaEmoji}>{getEmojiClima(c.codigo)}</Text>
-                    </TouchableOpacity>
-                  ))}
-                </View>
+                <>
+                  <Text style={styles.secaoTitulo}>Cidades próximas</Text>
+                  <View style={[styles.card, styles.cardLista]}>
+                    {cidadesProximas.map((c, indice) => {
+                      const IconeCidade = iconeClima(c.codigo);
+                      return (
+                        <TouchableOpacity
+                          key={c.nome}
+                          style={[styles.proxima, indice > 0 && styles.divisor]}
+                          onPress={() => carregarCidade(c.nome)}
+                        >
+                          <View style={{ flex: 1 }}>
+                            <Text style={styles.proximaNome}>{c.nome}</Text>
+                            <Text style={styles.proximaCondicao}>{getCondicaoTexto(c.codigo)}</Text>
+                          </View>
+                          <IconeCidade size={20} color={cores.textoSecundario} strokeWidth={1.6} />
+                          <Text style={styles.proximaTemp} numberOfLines={1}>{c.temp}°</Text>
+                        </TouchableOpacity>
+                      );
+                    })}
+                  </View>
+                </>
               )}
 
               {/* ALERTAS PELO WHATSAPP */}
-              <View style={[styles.card, SOMBRA, styles.whatsapp]}>
+              <View style={[styles.card, styles.whatsapp]}>
                 <BotaoAjudaWhatsApp variante="destaque" />
                 <View style={{ flex: 1 }}>
-                  <Text style={styles.cardTitulo}>Alertas pelo WhatsApp</Text>
+                  <Text style={styles.whatsappTitulo}>Alertas pelo WhatsApp</Text>
                   <Text style={styles.whatsappTexto}>
-                    Receba os avisos de risco da sua cidade direto no WhatsApp. Toque no botão.
+                    Receba os avisos de risco da sua cidade sem precisar abrir o app.
                   </Text>
                 </View>
               </View>
+
+              <Text style={styles.fonte}>Dados: Open-Meteo · puxe a tela para atualizar</Text>
             </>
           )}
         </ScrollView>
@@ -382,155 +429,93 @@ export default function Clima() {
   );
 }
 
-const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: "#eef3fb" },
-  carregando: { flex: 1, alignItems: "center", justifyContent: "center", gap: 10 },
-  carregandoTexto: { fontSize: 13, fontWeight: "500", color: COR.textoSuave },
-  rolagem: { padding: 16, paddingBottom: 40 },
+const criarEstilos = (c: Paleta) =>
+  StyleSheet.create({
+    container: { flex: 1, backgroundColor: c.fundo },
+    carregando: { flex: 1, alignItems: "center", justifyContent: "center", gap: ESPACO.md },
+    carregandoTexto: { ...TIPO.legenda, color: c.textoSecundario },
+    rolagem: { padding: ESPACO.lg, paddingBottom: ESPACO.xxl },
 
-  avisoMunicipio: {
-    backgroundColor: "#eff6ff",
-    borderColor: "#bfdbfe",
-    borderWidth: 1,
-    borderRadius: 14,
-    padding: 12,
-    marginBottom: 14,
-  },
-  avisoMunicipioTitulo: { color: "#1e3a8a", fontSize: 13, fontWeight: "800" },
-  avisoMunicipioTexto: { color: "#475569", fontSize: 12, lineHeight: 17, marginTop: 4 },
+    aviso: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: ESPACO.md,
+      backgroundColor: c.primariaSuave,
+      borderRadius: RAIO.lg,
+      padding: ESPACO.md,
+      marginBottom: ESPACO.md,
+    },
+    avisoTitulo: { ...TIPO.corpoForte, fontSize: 14, color: c.texto },
+    avisoTexto: { ...TIPO.legenda, color: c.textoSecundario, marginTop: 1 },
 
-  titulo: { fontSize: 23, fontWeight: "800", color: "#111827" },
-  subtitulo: { fontSize: 13, color: COR.textoApagado, marginTop: 2, marginBottom: 14 },
+    busca: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: ESPACO.sm,
+      height: 44,
+      backgroundColor: c.superficie,
+      borderRadius: RAIO.md,
+      borderWidth: 1,
+      borderColor: c.borda,
+      paddingHorizontal: ESPACO.md,
+      marginBottom: ESPACO.md,
+    },
+    buscaInput: { flex: 1, fontSize: 15, color: c.texto, paddingVertical: 0 },
+    erro: {
+      backgroundColor: c.perigoSuave,
+      color: c.perigo,
+      ...TIPO.legenda,
+      padding: ESPACO.md,
+      borderRadius: RAIO.md,
+      marginBottom: ESPACO.md,
+    },
 
-  busca: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 8,
-    backgroundColor: "#ffffff",
-    borderRadius: 999,
-    borderWidth: 1,
-    borderColor: "#e5e7eb",
-    paddingLeft: 16,
-    padding: 5,
-    marginBottom: 16,
-  },
-  buscaInput: { flex: 1, fontSize: 14, color: "#374151", paddingVertical: 6 },
-  buscaBotao: {
-    backgroundColor: COR.destaque,
-    borderRadius: 999,
-    paddingHorizontal: 16,
-    paddingVertical: 9,
-    minWidth: 74,
-    alignItems: "center",
-  },
-  buscaBotaoTexto: { color: "#ffffff", fontSize: 13.5, fontWeight: "700" },
-  erro: {
-    backgroundColor: "#fef2f2",
-    borderWidth: 1,
-    borderColor: "#fecaca",
-    color: COR.perigo,
-    fontSize: 13,
-    fontWeight: "500",
-    padding: 12,
-    borderRadius: 12,
-    marginBottom: 14,
-  },
+    card: {
+      backgroundColor: c.superficie,
+      borderRadius: RAIO.lg,
+      borderWidth: 1,
+      borderColor: c.borda,
+      padding: ESPACO.lg,
+      marginBottom: ESPACO.lg,
+    },
+    cardLista: { paddingVertical: ESPACO.xs },
+    secaoTitulo: { ...TIPO.secao, color: c.texto, marginBottom: ESPACO.sm, marginLeft: 2 },
+    divisor: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: c.borda },
 
-  hero: {
-    flexDirection: "row",
-    alignItems: "center",
-    backgroundColor: COR.destaque,
-    borderRadius: 24,
-    padding: 22,
-    marginBottom: 16,
-    overflow: "hidden",
-    shadowColor: "#2a68e2",
-    shadowOpacity: 0.35,
-    shadowRadius: 14,
-    shadowOffset: { width: 0, height: 8 },
-    elevation: 6,
-  },
-  heroCirculo: {
-    position: "absolute",
-    right: -40,
-    top: -40,
-    width: 170,
-    height: 170,
-    borderRadius: 85,
-    backgroundColor: "rgba(255,255,255,0.1)",
-  },
-  heroCidade: { flexDirection: "row", alignItems: "center", gap: 6 },
-  heroCidadeTexto: { flexShrink: 1, color: "#ffffff", fontSize: 22, fontWeight: "800", letterSpacing: -0.4 },
-  heroDia: { color: "#dbeafe", fontSize: 14, fontWeight: "600", marginTop: 12, textTransform: "capitalize" },
-  heroData: { color: "rgba(219,234,254,0.8)", fontSize: 12, fontWeight: "500" },
-  heroTemperatura: { color: "#ffffff", fontSize: 54, fontWeight: "700", marginTop: 8, letterSpacing: -1 },
-  heroMinMax: { color: "#dbeafe", fontSize: 12.5, fontWeight: "600", marginBottom: 10 },
-  heroCondicao: {
-    alignSelf: "flex-start",
-    backgroundColor: "rgba(255,255,255,0.15)",
-    borderRadius: 12,
-    paddingHorizontal: 12,
-    paddingVertical: 6,
-  },
-  heroCondicaoTexto: { color: "#ffffff", fontSize: 13, fontWeight: "500" },
-  heroEmoji: { fontSize: 76 },
+    agoraTopo: { flexDirection: "row", alignItems: "center", gap: 6 },
+    agoraCidade: { ...TIPO.corpoForte, color: c.texto, flexShrink: 1 },
+    agoraData: { ...TIPO.legenda, color: c.textoTerciario, marginLeft: "auto" },
+    agoraCentro: { flexDirection: "row", alignItems: "center", marginTop: ESPACO.sm },
+    agoraTemperatura: { fontSize: 64, fontWeight: "300", color: c.texto, letterSpacing: -2, lineHeight: 72 },
+    agoraCondicao: { ...TIPO.corpoForte, color: c.texto },
+    agoraMinMax: { ...TIPO.legenda, color: c.textoSecundario, marginTop: 2 },
 
-  card: {
-    backgroundColor: "#ffffff",
-    borderRadius: 16,
-    borderWidth: 1,
-    borderColor: "#f3f4f6",
-    padding: 16,
-    marginBottom: 16,
-  },
-  cardTitulo: { fontSize: 14, fontWeight: "700", color: "#1f2937", marginBottom: 12 },
-  dia: {
-    alignItems: "center",
-    gap: 3,
-    padding: 10,
-    minWidth: 64,
-    borderRadius: 12,
-    backgroundColor: "#f9fafb",
-    borderWidth: 1,
-    borderColor: "#f3f4f6",
-  },
-  diaNome: { fontSize: 12, fontWeight: "600", color: "#6b7280" },
-  diaEmoji: { fontSize: 22 },
-  diaMax: { fontSize: 13, fontWeight: "700", color: "#1f2937" },
-  diaMin: { fontSize: 12, color: COR.textoApagado },
-  diaChuva: { fontSize: 10, color: "#3b82f6", fontWeight: "600" },
-  grade: { flexDirection: "row", flexWrap: "wrap", gap: 10 },
-  info: {
-    flexBasis: "47%",
-    flexGrow: 1,
-    backgroundColor: "#f9fafb",
-    borderRadius: 12,
-    borderWidth: 1,
-    borderColor: "#f3f4f6",
-    padding: 12,
-  },
-  infoIcone: {
-    width: 30,
-    height: 30,
-    borderRadius: 10,
-    alignItems: "center",
-    justifyContent: "center",
-    marginBottom: 8,
-  },
-  infoRotulo: { fontSize: 12, fontWeight: "600", color: "#6b7280" },
-  infoValor: { fontSize: 19, fontWeight: "800", color: "#111827", marginTop: 2 },
-  proxima: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 10,
-    paddingVertical: 10,
-    borderTopWidth: 1,
-    borderTopColor: "#f3f4f6",
-  },
-  proximaNome: { fontSize: 14, fontWeight: "700", color: "#111827" },
-  proximaCondicao: { fontSize: 12, color: COR.textoApagado, marginTop: 1 },
-  proximaTemp: { fontSize: 16, fontWeight: "700", color: "#111827" },
-  proximaEmoji: { fontSize: 20 },
-  whatsapp: { flexDirection: "row", alignItems: "center", gap: 16 },
-  whatsappTexto: { fontSize: 12.5, color: COR.textoSuave, marginTop: -6, lineHeight: 17 },
-});
+    detalhes: {
+      flexDirection: "row",
+      marginTop: ESPACO.lg,
+      paddingTop: ESPACO.md,
+      borderTopWidth: StyleSheet.hairlineWidth,
+      borderTopColor: c.borda,
+    },
+    detalhe: { flex: 1, alignItems: "center", gap: 3 },
+    detalheValor: { ...TIPO.corpoForte, fontSize: 14, color: c.texto },
+    detalheRotulo: { fontSize: 11, color: c.textoTerciario },
+
+    diaLinha: { flexDirection: "row", alignItems: "center", gap: ESPACO.sm + 2, minHeight: 48, paddingVertical: ESPACO.xs },
+    diaNome: { ...TIPO.corpoForte, fontSize: 14, color: c.texto, minWidth: 40 },
+    diaChuva: { fontSize: 12, fontWeight: "500", color: c.link, minWidth: 40 },
+    diaMin: { fontSize: 14, color: c.textoTerciario, minWidth: 30, textAlign: "right" },
+    faixa: { flex: 1, minWidth: 40, height: 4, borderRadius: 2, backgroundColor: c.superficieAlt },
+    faixaPreenchida: { position: "absolute", top: 0, bottom: 0, borderRadius: 2, backgroundColor: c.link },
+    diaMax: { fontSize: 14, fontWeight: "600", color: c.texto, minWidth: 30 },
+
+    proxima: { flexDirection: "row", alignItems: "center", gap: ESPACO.md, minHeight: 56, paddingVertical: ESPACO.sm },
+    proximaNome: { ...TIPO.corpoForte, fontSize: 14, color: c.texto },
+    proximaCondicao: { ...TIPO.legenda, fontSize: 12, color: c.textoTerciario, marginTop: 1 },
+    proximaTemp: { fontSize: 16, fontWeight: "600", color: c.texto, minWidth: 36, textAlign: "right" },
+
+    whatsapp: { flexDirection: "row", alignItems: "center", gap: ESPACO.lg },
+    whatsappTitulo: { ...TIPO.corpoForte, color: c.texto },
+    whatsappTexto: { ...TIPO.legenda, color: c.textoSecundario, marginTop: 2 },
+    fonte: { fontSize: 11, color: c.textoTerciario, textAlign: "center", marginTop: -ESPACO.xs },
+  });

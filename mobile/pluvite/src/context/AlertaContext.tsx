@@ -131,7 +131,10 @@ export function AlertaProvider({ children }: { children: React.ReactNode }) {
           error: erroUsuario,
         } = await supabase.auth.getUser();
         if (erroUsuario) {
-          console.error("Erro ao identificar usuário para alertas:", erroUsuario);
+          // Sem login ainda (tela de Login): não é erro, o push é registrado após o SIGNED_IN
+          if (erroUsuario.name !== "AuthSessionMissingError") {
+            console.error("Erro ao identificar usuário para alertas:", erroUsuario);
+          }
           return;
         }
 

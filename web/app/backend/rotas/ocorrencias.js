@@ -44,9 +44,15 @@ export const EFEITO_OCORRENCIA = {
 export const PENALIDADE_BLOQUEIO = { tempo: 3600, distancia: 50000 };
 
 // Ocorrência de bloqueio localizada só pelo nome da rua (sem o ponto exato): a rua inteira — que
-// pode ter quilômetros — vira restrição com este fator, evitada quando há desvio razoável, em vez
-// de bloqueada. Bloquear tudo fecharia trechos livres por causa de um ponto desconhecido. Estimativa.
-const FATOR_RUA_SEM_PONTO = 4;
+// pode ter quilômetros — vira restrição com este fator em vez de bloqueada (bloquear tudo fecharia
+// trechos livres por causa de um ponto desconhecido). Com 4, desvios curtos perdiam para a própria
+// rua e a rota passava pela ocorrência; com 12 a rota sai da rua sempre que há desvio, e ela só
+// continua na rota quando origem/destino estão nela (aí aparece em `naRota` para o aviso). Estimativa.
+const FATOR_RUA_SEM_PONTO = 12;
+// Custo FIXO por trecho dessa rua, somado ao fator: o fator sozinho quase não pesa quando a rota só
+// cruza um pedaço curto da rua (12 × poucos segundos ainda perdia para um desvio de 3–4 min). Com
+// +15 min / +10 km por trecho, a rota só usa a rua se o desvio custar mais que isso. Estimativa.
+const PENALIDADE_RUA_SEM_PONTO = { tempo: 900, distancia: 10000 };
 
 // Status que tiram a ocorrência do roteamento (canônico + legados, já sem acento — pluvite-domain)
 const STATUS_ENCERRADOS = ['concluido', 'resolvido'];
@@ -331,6 +337,10 @@ export const montarPenalidades = (ocorrencias) => {
         atual.distancia = PENALIDADE_BLOQUEIO.distancia;
       } else {
         atual.fator = Math.max(atual.fator, fator);
+        if (regra.efeito === 'bloqueio') {
+          atual.tempo = Math.max(atual.tempo, PENALIDADE_RUA_SEM_PONTO.tempo);
+          atual.distancia = Math.max(atual.distancia, PENALIDADE_RUA_SEM_PONTO.distancia);
+        }
       }
       penalidades.set(id, atual);
     }

@@ -33,6 +33,18 @@ while ($true) {
     if ((Test-Path $arquivoLog) -and (Get-Item $arquivoLog).Length -gt 5MB) {
         Move-Item $arquivoLog "$arquivoLog.anterior" -Force
     }
+    # Chrome escondido que sobrou de um chatbot fechado à força (ex.: janela do terminal fechada)
+    # continua segurando a sessão do WhatsApp e impede o novo de iniciar ("browser is already running")
+    $sobras = Get-CimInstance Win32_Process -Filter "Name='chrome.exe' OR Name='msedge.exe'" |
+        Where-Object { $_.CommandLine -match 'wwebjs_auth' }
+    if ($sobras) {
+        Registrar "Fechando $(@($sobras).Count) processo(s) do navegador que sobraram da execução anterior."
+        $sobras | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
+        Start-Sleep -Seconds 2
+    }
+    Get-ChildItem (Join-Path $pasta ".wwebjs_auth") -Recurse -Force -Filter "Singleton*" -ErrorAction SilentlyContinue |
+        Remove-Item -Force -ErrorAction SilentlyContinue
+
     Registrar "Iniciando chatbot..."
     # Via cmd para o log ficar em UTF-8 (o >> do PowerShell 5.1 grava em UTF-16)
     cmd /c "`"$node`" chatbot.js >> `"$arquivoLog`" 2>&1"

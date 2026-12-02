@@ -355,6 +355,9 @@ inicializar().catch(async (error) => {
   // Fecha os recursos do processo se a inicialização do WhatsApp falhar.
   terminal.close();
   servidorApi.close();
+  // Encerra o processo para o iniciar-automatico.ps1 tentar de novo em 30 s (sem isso, timers
+  // pendentes deixavam o processo vivo e parado, sem WhatsApp)
+  setTimeout(() => process.exit(1), 2000).unref();
 });
 
 // =====================================

@@ -6,7 +6,7 @@
  * Ao clicar, mostra como se inscrever nos alertas pelo chatbot
  * (web/app/python/chatbot/chatbot.js) e abre a conversa com o número que
  * envia os alertas, já com "pluvite" escrito. Na tela inicial é verde, pisca com
- * anéis e tem um balão "Em uma emergência, toque aqui!"; na navbar2 é vermelho. Se o município do cidadão logado estiver em
+ * anéis e tem um balão "Para receber notificações via WhatsApp, toque aqui"; na navbar2 é vermelho. Se o município do cidadão logado estiver em
  * alerta, as instruções mostram um aviso.
  *
  * O número vem de NEXT_PUBLIC_WHATSAPP_ALERTAS (só dígitos, com DDI: 5512999999999).
@@ -197,12 +197,12 @@ export default function BotaoAjudaWhatsApp({
             onClick={() => setAberto(true)}
             tabIndex={-1}
             aria-hidden="true"
-            className="absolute right-full top-1/2 mr-4 -translate-y-1/2 w-max max-w-[11rem]
+            className="absolute right-full top-1/2 mr-4 -translate-y-1/2 w-max max-w-[13rem]
               xl:right-auto xl:top-auto xl:mr-0 xl:translate-y-0 xl:bottom-full xl:left-1/2 xl:-translate-x-1/2 xl:mb-6
               rounded-2xl border border-slate-200 bg-white px-3.5 py-2 text-left text-sm font-semibold leading-snug
               tracking-normal text-slate-800 shadow-lg cursor-pointer"
           >
-            Em uma emergência, <span className="text-[#0fa84a]">toque aqui!</span>
+            Para receber notificações via WhatsApp, <span className="text-[#0fa84a]">toque aqui</span>
             {/* Ponta do balão: lado direito no celular, embaixo em telas largas */}
             <span
               className="absolute top-1/2 -right-1.5 h-3 w-3 -translate-y-1/2 rotate-45 border-r border-t border-slate-200 bg-white

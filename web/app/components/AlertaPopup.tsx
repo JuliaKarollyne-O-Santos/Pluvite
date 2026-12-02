@@ -265,9 +265,9 @@ export default function AlertaPopup() {
       role="alertdialog"
       aria-modal="true"
       aria-labelledby="titulo-alerta"
-      className="alerta-overlay fixed inset-0 z-[9999] flex items-start justify-center bg-black/60 p-4 pt-8 backdrop-blur-[2px]"
+      className="alerta-overlay fixed inset-0 z-[9999] flex items-start justify-center overflow-y-auto bg-black/60 p-4 pt-[calc(var(--altura-navbar)+1rem)] backdrop-blur-[2px]"
     >
-      <div className="alerta-caixa w-full max-w-md overflow-hidden rounded-2xl bg-white shadow-2xl">
+      <div className="alerta-caixa my-auto w-full max-w-md overflow-hidden rounded-2xl bg-white shadow-2xl">
         {/* Faixa de severidade */}
         <div
           className="flex items-start gap-3 px-5 py-4 text-white"

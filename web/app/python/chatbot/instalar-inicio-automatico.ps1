@@ -26,8 +26,10 @@ if (-not (Test-Path (Join-Path $PSScriptRoot ".env.chatbot"))) {
     exit 1
 }
 
-$acao = New-ScheduledTaskAction -Execute "powershell.exe" `
-    -Argument "-NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -File `"$script`"" `
+# conhost --headless: sem janela nenhuma. No Windows 11 o Terminal ignora o -WindowStyle Hidden e
+# mostra uma janela preta; fechá-la derrubava o chatbot.
+$acao = New-ScheduledTaskAction -Execute "conhost.exe" `
+    -Argument "--headless powershell.exe -NoProfile -ExecutionPolicy Bypass -File `"$script`"" `
     -WorkingDirectory $PSScriptRoot
 $gatilho = New-ScheduledTaskTrigger -AtLogOn -User $env:USERNAME
 $config = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries `

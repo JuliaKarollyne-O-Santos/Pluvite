@@ -9,8 +9,12 @@ import {
   calcularIdade,
   cidadeDaOcorrencia,
 } from "@/app/lib/constantes";
+import { obterPosicaoAtual } from "@/app/lib/localizacao";
+import type { Coordenada } from "@/app/lib/geo";
 import {
   AlertTriangle,
+  LocateFixed,
+  Loader2,
   Wrench,
   Eye,
   Plus,
@@ -476,6 +480,11 @@ export default function FeedPage() {
   const [novaCidade, setNovaCidade] = useState("");
   const [novoBairro, setNovoBairro] = useState("");
   const [novoEndereco, setNovoEndereco] = useState("");
+  // Ponto exato pelo GPS (opcional): com ele a rota desvia só do trecho da ocorrência; sem ele o
+  // roteamento só tem o nome da rua e trata a rua inteira como restrição
+  const [novoLocal, setNovoLocal] = useState<Coordenada | null>(null);
+  const [buscandoLocal, setBuscandoLocal] = useState(false);
+  const [erroLocal, setErroLocal] = useState("");
   const inputImagemRef = useRef<HTMLInputElement>(null);
 
   // Texto do comentário sendo digitado, por ocorrência (id -> texto)
@@ -744,7 +753,28 @@ export default function FeedPage() {
     setNovaCidade("");
     setNovoBairro("");
     setNovoEndereco("");
+    setNovoLocal(null);
+    setErroLocal("");
     setModalAberto(false);
+  };
+
+  const handleUsarLocalizacao = async () => {
+    setBuscandoLocal(true);
+    setErroLocal("");
+    try {
+      setNovoLocal(await obterPosicaoAtual());
+    } catch (erro) {
+      const negado = (erro as GeolocationPositionError)?.code === 1;
+      setErroLocal(
+        negado
+          ? "Permissão de localização negada. Libere no cadeado da barra de endereço."
+          : erro instanceof Error
+            ? erro.message
+            : "Não foi possível obter a localização.",
+      );
+    } finally {
+      setBuscandoLocal(false);
+    }
   };
 
   // Três etapas do formulário: tipo, local e conteúdo (descrição ou foto)
@@ -792,7 +822,7 @@ export default function FeedPage() {
       imagemUrlFinal = urlPublica.publicUrl;
     }
 
-    const { error: erroInsercao } = await supabase.from("ocorrencias").insert({
+    const linha: Record<string, string | number | null> = {
       autor_id: usuarioId,
       tipo: novoTipo,
       cidade: novaCidade,
@@ -801,7 +831,15 @@ export default function FeedPage() {
       descricao: novaLegenda.trim() || null,
       imagem_url: imagemUrlFinal,
       status: "Aguardando",
-    });
+    };
+    // Com GPS, grava o ponto exato (mesmo comportamento do app)
+    let { error: erroInsercao } = await supabase
+      .from("ocorrencias")
+      .insert(novoLocal ? { ...linha, latitude: novoLocal[0], longitude: novoLocal[1] } : linha);
+    if (erroInsercao && novoLocal && /latitude|longitude/i.test(erroInsercao.message)) {
+      console.warn("Colunas latitude/longitude ausentes; publicando sem o ponto exato.");
+      ({ error: erroInsercao } = await supabase.from("ocorrencias").insert(linha));
+    }
 
     setPublicando(false);
 
@@ -1963,6 +2001,38 @@ export default function FeedPage() {
                       />
                     </div>
                   </CampoModal>
+
+                  <div>
+                    <button
+                      type="button"
+                      onClick={handleUsarLocalizacao}
+                      disabled={buscandoLocal}
+                      className={`inline-flex w-full items-center justify-center gap-2 rounded-lg border px-3 py-2.5 text-sm font-medium transition-colors cursor-pointer disabled:cursor-wait disabled:opacity-60 ${
+                        novoLocal
+                          ? "border-emerald-200 bg-emerald-50 text-emerald-700"
+                          : "border-slate-200 bg-white text-[#091f75] hover:bg-slate-50"
+                      }`}
+                    >
+                      {buscandoLocal ? (
+                        <Loader2 size={16} className="animate-spin" />
+                      ) : novoLocal ? (
+                        <Check size={16} />
+                      ) : (
+                        <LocateFixed size={16} />
+                      )}
+                      {buscandoLocal
+                        ? "Obtendo localização..."
+                        : novoLocal
+                          ? "Localização exata adicionada"
+                          : "Usar minha localização atual"}
+                    </button>
+                    <p className={`mt-1.5 text-xs ${erroLocal ? "text-red-700" : "text-slate-500"}`}>
+                      {erroLocal ||
+                        (novoLocal
+                          ? "As rotas vão desviar exatamente deste ponto."
+                          : "Recomendado se você está no local: as rotas desviam do ponto exato.")}
+                    </p>
+                  </div>
                 </div>
 
                 {/* COLUNA DIREITA: DESCRIÇÃO E FOTO */}

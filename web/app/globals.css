@@ -295,6 +295,97 @@ html.escuro select:-webkit-autofill {
   transition: background-color 9999s ease-out;
 }
 
+/* Textos claros sobre fundo colorido (cards azuis, navbar, faixas de alerta): o tema escuro inverte
+   a paleta e eles ficariam escuros sobre o azul. Mantêm os valores claros originais do Tailwind. */
+html.escuro .text-slate-50 { color: oklch(98.4% 0.003 247.858); }
+html.escuro .text-slate-200 { color: oklch(92.9% 0.013 255.508); }
+html.escuro .text-blue-50 { color: oklch(97% 0.014 254.604); }
+html.escuro .text-blue-100 { color: oklch(93.2% 0.032 255.585); }
+html.escuro .text-blue-100\/90 { color: oklch(93.2% 0.032 255.585 / 0.9); }
+html.escuro .text-blue-100\/80 { color: oklch(93.2% 0.032 255.585 / 0.8); }
+html.escuro .text-blue-100\/70 { color: oklch(93.2% 0.032 255.585 / 0.7); }
+html.escuro .text-blue-200 { color: oklch(88.2% 0.059 254.128); }
+html.escuro .text-amber-50 { color: oklch(98.7% 0.022 95.277); }
+html.escuro .text-red-50 { color: oklch(97.1% 0.013 17.38); }
+html.escuro .text-emerald-50 { color: oklch(97.9% 0.021 166.113); }
+html.escuro .text-emerald-200 { color: oklch(90.5% 0.093 164.15); }
+
+/* Textos ESCUROS fixos (azuis da marca em hex e tons 700–950 que a paleta escura não inverte):
+   em fundo escuro viram tons claros da mesma cor, para manter o contraste */
+html.escuro .text-\[\#0f35a0\],
+html.escuro .text-\[\#0d43af\],
+html.escuro .text-\[\#1447c4\],
+html.escuro .text-\[\#2563eb\],
+html.escuro .hover\:text-\[\#0f35a0\]:hover {
+  color: #8fb0ff;
+}
+html.escuro .text-\[\#091f75\],
+html.escuro .text-\[\#0b1f6e\],
+html.escuro .text-\[\#0f2a8f\],
+html.escuro .text-\[\#0d1b54\],
+html.escuro .text-\[\#2C4A6F\],
+html.escuro .hover\:text-\[\#091f75\]:hover {
+  color: #b4c7ff;
+}
+html.escuro .text-\[\#091f75\]\/70 { color: rgb(180 199 255 / 0.7); }
+html.escuro .text-\[\#091f75\]\/50 { color: rgb(180 199 255 / 0.5); }
+html.escuro .text-\[\#091f75\]\/40 { color: rgb(180 199 255 / 0.4); }
+html.escuro .text-\[\#091f75\]\/30 { color: rgb(180 199 255 / 0.3); }
+html.escuro .text-\[\#006b26\] { color: #5fd88a; }
+
+html.escuro .text-blue-950,
+html.escuro .text-indigo-950,
+html.escuro .text-sky-950 { color: oklch(88.2% 0.059 254.128); }
+html.escuro .text-indigo-700 { color: oklch(78.5% 0.115 274.713); }
+html.escuro .text-sky-700 { color: oklch(82.8% 0.111 230.318); }
+html.escuro .text-violet-700 { color: oklch(81.1% 0.111 293.571); }
+html.escuro .text-teal-700 { color: oklch(85.5% 0.138 181.071); }
+html.escuro .text-green-800 { color: oklch(87.1% 0.15 154.449); }
+html.escuro .text-emerald-900,
+html.escuro .text-emerald-950 { color: oklch(84.5% 0.143 164.978); }
+html.escuro .text-amber-900,
+html.escuro .text-amber-950 { color: oklch(87.9% 0.169 91.605); }
+html.escuro .text-orange-700 { color: oklch(83.7% 0.128 66.29); }
+html.escuro .text-red-900 { color: oklch(80.8% 0.114 19.571); }
+html.escuro .text-purple-600 { color: oklch(82.7% 0.119 306.383); }
+html.escuro .text-rose-600 { color: oklch(81% 0.117 11.638); }
+
+/* Fundo escuro + texto branco (chips selecionados, avisos, botões sobre fotos): a paleta escura
+   inverteria o fundo para quase branco e o texto sumiria. Fica um cinza-azulado escuro elevado. */
+html.escuro .bg-slate-900.text-white,
+html.escuro .bg-slate-800.text-white,
+html.escuro .bg-slate-950.text-white {
+  background-color: #2f3a50;
+  border-color: #3b4760;
+}
+html.escuro .hover\:bg-slate-700.text-white:hover { background-color: #3b4760; }
+html.escuro .bg-slate-900\/60 { background-color: rgb(12 16 24 / 0.6); }
+html.escuro .hover\:bg-slate-900\/80:hover { background-color: rgb(12 16 24 / 0.8); }
+
+/* Balões do mapa (Leaflet) e controles: fundo branco fixo da biblioteca */
+html.escuro .leaflet-tooltip,
+html.escuro .leaflet-popup-content-wrapper,
+html.escuro .leaflet-popup-tip {
+  background-color: #141a25;
+  color: #dde2ea;
+  border-color: #263042;
+}
+html.escuro .leaflet-tooltip-top::before { border-top-color: #141a25; }
+html.escuro .leaflet-tooltip-bottom::before { border-bottom-color: #141a25; }
+html.escuro .leaflet-tooltip-left::before { border-left-color: #141a25; }
+html.escuro .leaflet-tooltip-right::before { border-right-color: #141a25; }
+html.escuro .leaflet-bar a {
+  background-color: #141a25;
+  color: #dde2ea;
+  border-bottom-color: #263042;
+}
+html.escuro .leaflet-bar a:hover { background-color: #1a2230; }
+html.escuro .leaflet-control-attribution {
+  background-color: rgb(20 26 37 / 0.8) !important;
+  color: #a6afbf;
+}
+html.escuro .leaflet-control-attribution a { color: #8fb0ff; }
+
 /* Etiquetas azul-claras fixas da página inicial */
 html.escuro .bg-\[\#eff5ff\] {
   background-color: var(--color-blue-50);
